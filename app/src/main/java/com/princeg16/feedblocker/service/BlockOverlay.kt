@@ -22,19 +22,17 @@ import com.princeg16.feedblocker.R
 import com.princeg16.feedblocker.BlockRule
 import kotlin.math.roundToInt
 
-internal class BlockOverlay(private val context: Context) {
+internal class BlockOverlay(
+    private val context: Context,
+    private val back: () -> Unit,
+    private val leave: () -> Unit,
+    private val messages: () -> Unit,
+) {
     private val windowManager = context.getSystemService(WindowManager::class.java)
     private var view: View? = null
     private var visible: VisibleBlock? = null
 
-    fun show(
-        rule: BlockRule,
-        bounds: Rect,
-        messagesAvailable: Boolean,
-        back: () -> Unit,
-        leave: () -> Unit,
-        messages: () -> Unit,
-    ) {
+    fun show(rule: BlockRule, bounds: Rect, messagesAvailable: Boolean) {
         if (bounds.isEmpty) {
             hide()
             return
@@ -54,7 +52,7 @@ internal class BlockOverlay(private val context: Context) {
         }
         hide()
 
-        val panel = createPanel(rule, messagesAvailable, back, leave, messages)
+        val panel = createPanel(rule, messagesAvailable)
         try {
             windowManager.addView(panel, layoutParams(bounds))
             view = panel
@@ -100,13 +98,7 @@ internal class BlockOverlay(private val context: Context) {
             }
         }
 
-    private fun createPanel(
-        rule: BlockRule,
-        messagesAvailable: Boolean,
-        back: () -> Unit,
-        leave: () -> Unit,
-        messages: () -> Unit,
-    ): View {
+    private fun createPanel(rule: BlockRule, messagesAvailable: Boolean): View {
         val homeFeed = rule == BlockRule.INSTAGRAM_HOME
         return ScrollView(context).apply {
             isFillViewport = true

@@ -2,7 +2,6 @@ package com.princeg16.feedblocker.service
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
-import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -36,7 +35,12 @@ class FocusAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         preferences = FocusPreferences(this)
         removeBlock()
-        overlay = BlockOverlay(this)
+        overlay = BlockOverlay(
+            context = this,
+            back = { performForActiveApp(GLOBAL_ACTION_BACK) },
+            leave = { performForActiveApp(GLOBAL_ACTION_HOME) },
+            messages = ::openInstagramMessages,
+        )
         preferenceListener?.close()
         preferenceListener = preferences.addListener {
             if (Looper.myLooper() == Looper.getMainLooper()) applyPreferences()
@@ -137,14 +141,7 @@ class FocusAccessibilityService : AccessibilityService() {
         val region = if (homeFeed) observed.feedBounds ?: observed.bounds else observed.bounds
         val next = ActiveBlock(rule, sourcePackage, windowId, observed.messagesControlId)
         activeBlock = next
-        overlay.show(
-            rule = rule,
-            bounds = Rect(region),
-            messagesAvailable = homeFeed && next.messagesControlId != null,
-            back = { performForActiveApp(GLOBAL_ACTION_BACK) },
-            leave = { performForActiveApp(GLOBAL_ACTION_HOME) },
-            messages = ::openInstagramMessages,
-        )
+        overlay.show(rule, region, messagesAvailable = homeFeed && next.messagesControlId != null)
 
         if (!homeFeed) maybeExit(rule)
     }

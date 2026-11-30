@@ -1,11 +1,13 @@
 package com.princeg16.feedblocker.service
 
 import android.app.UiAutomation
+import android.content.ComponentName
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import com.princeg16.feedblocker.BlockRule
@@ -22,18 +24,23 @@ class AccessibilityFixtureTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private val preferences = FocusPreferences(context)
-    private val serviceComponent = "${context.packageName}/.service.FocusAccessibilityService"
+    private val serviceComponent = ComponentName(context, FocusAccessibilityService::class.java)
     private lateinit var automation: UiAutomation
     private lateinit var device: UiDevice
     private var originalServices: String? = null
     private var originalAccessibilityEnabled: String? = null
     private var originalMaster = true
+    private var originalIdleTimeout = 0L
     private var originalRules = emptyMap<BlockRule, Boolean>()
 
     @Before
     fun prepare() {
         automation = instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
         device = UiDevice.getInstance(instrumentation)
+        Configurator.getInstance().apply {
+            originalIdleTimeout = waitForIdleTimeout
+            setWaitForIdleTimeout(160)
+        }
         originalServices = getSecureSetting("enabled_accessibility_services")
         originalAccessibilityEnabled = getSecureSetting("accessibility_enabled")
         originalMaster = preferences.masterEnabled
@@ -53,6 +60,7 @@ class AccessibilityFixtureTest {
     @After
     fun cleanUp() {
         if (!::automation.isInitialized) return
+        Configurator.getInstance().setWaitForIdleTimeout(originalIdleTimeout)
         shell("am force-stop $FIXTURE_PACKAGE")
         restoreSecureSetting("enabled_accessibility_services", originalServices)
         restoreSecureSetting("accessibility_enabled", originalAccessibilityEnabled)
@@ -215,7 +223,7 @@ class AccessibilityFixtureTest {
 
         restoreSecureSetting("enabled_accessibility_services", originalServices
             ?.split(':')
-            ?.filterNot { it.contains(context.packageName) }
+            ?.filterNot { ComponentName.unflattenFromString(it) == serviceComponent }
             ?.joinToString(":"))
         checkEventually("Accessibility service should disconnect") { !ServiceStatus.isConnected }
         expectGone("Instagram feed blocked")
@@ -237,8 +245,8 @@ class AccessibilityFixtureTest {
 
     private fun enableService() {
         val enabled = originalServices.orEmpty().split(':').filter {
-            it.isNotBlank() && !it.contains(context.packageName)
-        } + serviceComponent
+            it.isNotBlank() && ComponentName.unflattenFromString(it) != serviceComponent
+        } + serviceComponent.flattenToShortString()
         shell("settings put secure enabled_accessibility_services ${enabled.joinToString(":")}")
         shell("settings put secure accessibility_enabled 1")
         checkEventually("Accessibility service should connect") { ServiceStatus.isConnected }
@@ -302,7 +310,7 @@ class AccessibilityFixtureTest {
             .bufferedReader().use { it.readText() }
 
     private companion object {
-        const val TIMEOUT = 6_000L
+        const val TIMEOUT = 10_000L
         const val FIXTURE_PACKAGE = "com.princeg16.feedblocker.fixture"
     }
 }

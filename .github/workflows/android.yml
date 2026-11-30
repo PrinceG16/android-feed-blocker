@@ -93,7 +93,19 @@ jobs:
             echo '::notice::KVM is unavailable. Starting the Android emulator with software CPU emulation (TCG).'
           fi
 
-          printf 'no\n' | avdmanager create avd --name stillpoint-ci --package "$image" --force
+          export ANDROID_USER_HOME="$RUNNER_TEMP/stillpoint-android"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'ANDROID_USER_HOME=%s\nANDROID_EMULATOR_HOME=%s\nANDROID_AVD_HOME=%s\n' \
+            "$ANDROID_USER_HOME" "$ANDROID_EMULATOR_HOME" "$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          printf 'no\n' | avdmanager create avd --name stillpoint-ci --package "$image" \
+            --path "$ANDROID_AVD_HOME/stillpoint-ci.avd" --force
+          avds="$(emulator -list-avds)"
+          if ! grep -Fxq 'stillpoint-ci' <<< "$avds"; then
+            echo '::error::The emulator cannot see the AVD created in ANDROID_AVD_HOME.'
+            exit 1
+          fi
           boot_log="$RUNNER_TEMP/stillpoint-emulator.log"
           nohup emulator -avd stillpoint-ci -no-window -no-audio -no-snapshot -no-boot-anim \
             -gpu swiftshader -accel "$acceleration" -cores 2 -memory 2560 > "$boot_log" 2>&1 &

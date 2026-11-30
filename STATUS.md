@@ -25,3 +25,9 @@ The user reported manually redeeming the first reset. It is used. The 1 December
 - **Release** · The temporary signing key survived the reset. The signed release and installer/update evidence are pending.
 
 Next action is to check the updated CI and complete the fixture smoke test on the first reachable Android device.
+
+## Clean build and reachable Android 14
+
+A clean Gradle build passed all 13 unit tests and assembled the debug app, fixture, instrumentation and unsigned release APKs. Debug and release lint each reported zero errors and five dependency update warnings. Run 46469558870 found usable KVM on its hosted runner and stopped because the emulator could not find the newly created AVD. The next run uses one explicit AVD directory for both tools.
+
+The local Android 14 AOSP emulator is connected to ADB and finishing its first boot. Test the Instagram fixture first, then the suite and the dashboard. Signing and the lower-version APK are in progress for the installer and update checks.
