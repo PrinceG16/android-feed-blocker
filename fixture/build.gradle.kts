@@ -8,6 +8,7 @@ plugins {
 android {
     namespace = "com.princeg16.feedblocker.fixture"
     compileSdk = 36
+    buildToolsVersion = "36.0.0"
 
     defaultConfig {
         applicationId = "com.princeg16.feedblocker.fixture"

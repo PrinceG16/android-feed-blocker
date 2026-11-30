@@ -1,0 +1,51 @@
+<resources>
+    <string name="app_name">Stillpoint</string>
+    <string name="focus_controls">Focus controls</string>
+    <string name="app_rules">App rules</string>
+    <plurals name="rules_enabled">
+        <item quantity="one">%d enabled</item>
+        <item quantity="other">%d enabled</item>
+    </plurals>
+    <string name="block_distractions">Block distractions</string>
+    <string name="status_accessibility_off">Accessibility off</string>
+    <string name="status_active">Protection active</string>
+    <string name="status_paused">Protection paused</string>
+    <string name="status_waiting">Service disconnected</string>
+    <string name="status_no_rules">No rules selected</string>
+    <string name="status_accessibility_off_detail">Enable Accessibility so Stillpoint can recognize the screens you choose to block.</string>
+    <string name="status_waiting_detail">Android has granted access. Blocking starts when the service connects. If this persists, turn Stillpoint off and on in Accessibility settings.</string>
+    <string name="status_no_rules_detail">Turn on an app rule to start blocking.</string>
+    <string name="set_up_accessibility">Set up Accessibility</string>
+    <string name="manage_accessibility">Accessibility settings</string>
+    <string name="open_android_settings">Open Android settings</string>
+    <string name="accessibility_disclosure_title">Enable Accessibility</string>
+    <string name="accessibility_disclosure">Stillpoint uses Android Accessibility to recognize selected feeds and players. It checks the visible screen structure in supported apps and the current hostname in supported browsers.
+
+It can cover a blocked screen and use Android Back or Home to leave it. The messages shortcut can open your Instagram inbox. Screen contents, messages, credentials, and screenshots are never stored or sent.
+
+In Accessibility settings, find Stillpoint under Installed apps or Downloaded apps and turn on Use Stillpoint.</string>
+    <string name="restricted_settings_help">If Android shows “Restricted setting,” open Settings → Apps → Stillpoint. In the three-dot menu, tap Allow restricted settings if it appears. Then return to Accessibility settings.</string>
+    <string name="cancel">Cancel</string>
+    <string name="close">Close</string>
+    <string name="settings_unavailable">Settings could not be opened. Open Android Settings and search for Accessibility.</string>
+    <string name="help_title">Help &amp; privacy</string>
+    <string name="help_body">Use the master switch to pause all blocking right away. Your selections stay saved. You can also turn off Stillpoint in Android Accessibility settings.
+
+Stillpoint uses screen structure to identify supported feeds and players. Blocking depends on the app exposing signals specific to that screen. App updates, language changes, or layouts with missing signals can affect detection. TikTok web blocking requires a browser that exposes the active address.
+
+Screen information stays on this device. Stillpoint does not store screen contents or connect to the internet.</string>
+    <string name="privacy_footer">Screen information stays on this device.</string>
+    <string name="instagram">Instagram</string>
+    <string name="facebook">Facebook</string>
+    <string name="youtube">YouTube</string>
+    <string name="snapchat">Snapchat</string>
+    <string name="tiktok_apps">TikTok &amp; TikTok Lite</string>
+    <string name="tiktok_web">TikTok on the web</string>
+    <string name="home_feed">Home feed</string>
+    <string name="reels_playback">Reels playback</string>
+    <string name="shorts_playback">Shorts playback</string>
+    <string name="spotlight_playback">Spotlight playback</string>
+    <string name="entire_apps">Entire apps</string>
+    <string name="supported_browsers">Supported browsers</string>
+    <string name="rule_accessibility_label">%1$s, %2$s</string>
+</resources>

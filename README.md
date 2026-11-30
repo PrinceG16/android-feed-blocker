@@ -1,0 +1,70 @@
+# Stillpoint
+
+Stillpoint is a native Kotlin Android app that blocks distracting surfaces inside other apps. You choose the rules and enable Stillpoint's Accessibility service in Android Settings. The dashboard shows when the service is connected and lets you pause blocking immediately.
+
+## Install on your phone
+
+**Version 1.0.0 · build 2 · Android 8.0 or later**
+
+Use the private download identified in the [verification report](VERIFICATION.md#release-and-phone-install). You can complete installation directly on your Android phone.
+
+1. Open the private download link on your phone and sign in to the account that has access. Download the `stillpoint-1.0.0.apk` file. If the download is a ZIP from GitHub Actions, open it in Files, extract it, then open the APK inside.
+2. When the installer asks, open **Settings** and turn on **Allow from this source** for the browser or file manager that opened the APK. Return to the package installer and tap **Install**, then **Open**. Android's setting is also available under **Apps → Special app access → Install unknown apps**. [Google's installation help](https://support.google.com/pixelphone/answer/7391672)
+3. Tap **Set up Accessibility** in Stillpoint and read the access explanation, then tap **Open Android settings**. Find **Stillpoint** under installed or downloaded services, turn it on, and confirm the Android prompt.
+4. If the Accessibility switch is unavailable and Android reports a restricted setting, go to **Settings → Apps → Stillpoint → App info**. Open the three-dot menu, tap **Allow restricted settings** if offered, and confirm the device prompt. Return to Accessibility Settings and enable Stillpoint. The precise menu names vary by phone. [Google's restricted settings help](https://support.google.com/android/answer/12623953)
+5. Return to Stillpoint. Check that the service is connected and enable **Block distractions** if it is paused. Review the individual rules to choose what to block.
+
+For an update, open the newer signed APK and use **Update** in Android's installer. Keep the current installation in place so Android can preserve your preferences. In-place updates require the same application ID and signing identity, plus a newer version code. See the [signing status](VERIFICATION.md#release-and-phone-install) for this build.
+
+### Android developer verification
+
+Google's guidance checked on 30 November 2026 says the 30 September 2026 enforcement phase covers participating stores on certified Android devices in Brazil, Indonesia, Singapore, and Thailand. Google explicitly excludes direct sideloads from that initial phase. Google announced a phased global expansion beginning in January 2027, eventually covering all installation sources on certified Android devices. [Android developer verification](https://developer.android.com/developer-verification) · [Distribution FAQ](https://developer.android.com/developer-verification/guides/faq) · [19 November rollout update](https://developer.android.com/blog/posts/android-developer-verification-2027)
+
+Where Android enforces developer verification and the APK is unregistered, Google's optional advanced flow for unverified apps includes a one-time 24-hour security delay and device confirmation. Follow that device flow only if Android presents a developer verification block and you choose to allow unverified apps. The app-specific **Allow restricted settings** step above controls access to Accessibility. The verification report records prompts actually observed in testing. [Google's advanced flow instructions](https://support.google.com/android/answer/17588095)
+
+## Blocking rules
+
+| Target | Rule | Intended to stay accessible |
+| --- | --- | --- |
+| Instagram | Home feed and Reel playback | DMs, search, profiles, Stories, and posting |
+| Facebook | Reel playback, including from the feed | Feed, search, profiles, and other Facebook screens |
+| YouTube | Shorts playback | Regular videos of any orientation, search, subscriptions, and playlists |
+| Snapchat | Spotlight playback | Friends' Stories, chats, Snaps, and the camera |
+| TikTok and TikTok Lite | Entire app, including when launched by a link | Other apps |
+| TikTok in supported browsers | The `tiktok.com` hostname and its subdomains when the active address is available | Other hosts, search queries, and pages that merely mention TikTok |
+
+The selective rules depend on accessibility signals exposed by each app. Stillpoint leaves ambiguous screens usable. App updates and layout variations can change those signals. The first frame or audio can occur before Android reports the playback screen. See the [route-by-route verification report](VERIFICATION.md#target-routes) for tested versions and observed outcomes.
+
+On Instagram Home, Stillpoint covers the feed region while keeping native navigation available when the app exposes its bounds. In a confirmed short-form player, Stillpoint attempts Back once. If playback is still present, the block screen offers a way back or out of the app.
+
+The web rule recognizes address controls in Chrome, Chrome Beta, Chrome Dev, Chrome Canary, Brave, and Firefox. It needs a visible address for the active page. Hidden bars, in-app browsers, and other browser variants may leave a page usable.
+
+## Privacy and controls
+
+Android's Accessibility permission lets Stillpoint inspect the foreground app and inspect relevant user interface nodes in supported apps. Stillpoint uses package identity, screen-specific structural signals, and the visible address field of supported browsers to make blocking decisions on the device. It stores your settings locally and has no Internet permission. It does not store or transmit screen contents, messages, credentials, or screenshots.
+
+Use the dashboard's master switch to pause blocking immediately, or use the individual switches to change a rule. Android Settings also lets you turn off the service entirely. The dashboard reports service connection and blocking status together.
+
+## Build and test
+
+Use JDK 17, Android SDK Platform 36, SDK Build Tools 36.0.0, and Platform Tools. The checked-in wrapper uses Gradle 8.13. Set `ANDROID_HOME` to the SDK directory or set `sdk.dir` in an untracked `local.properties` file. For connected tests use an emulator or test device with Android 8.0 or later.
+
+```sh
+./gradlew clean :app:lint :app:testDebugUnitTest :app:assembleDebug
+./gradlew :fixture:assembleDebug
+adb install -r fixture/build/outputs/apk/debug/fixture-debug.apk
+./gradlew :app:connectedDebugAndroidTest
+./gradlew :app:assembleRelease
+```
+
+The fixture is a separate Android application used by the debug instrumentation suite. Its layouts and package mappings are confined to test and debug builds. The connected suite enables the service using the Android test shell and restores its previous settings during cleanup. The phone install path uses Android Settings.
+
+To build a signed release, supply `STILLPOINT_KEYSTORE`, `STILLPOINT_STORE_PASSWORD`, `STILLPOINT_KEY_ALIAS`, and `STILLPOINT_KEY_PASSWORD` privately in the build environment. Keep the keystore outside the checkout. With no release signing environment, `:app:assembleRelease` produces an unsigned APK. Debug builds use Gradle's debug key for local development and CI.
+
+```sh
+./gradlew :app:assembleRelease
+apksigner verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
+sha256sum app/build/outputs/apk/release/app-release.apk
+```
+
+[STATUS.md](STATUS.md) tracks the latest build and remaining verification work.

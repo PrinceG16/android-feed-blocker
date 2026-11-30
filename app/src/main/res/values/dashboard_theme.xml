@@ -1,0 +1,13 @@
+<resources>
+    <color name="stillpoint_icon_background">#234735</color>
+    <style name="Theme.Stillpoint" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#28563A</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:statusBarColor">#00000000</item>
+        <item name="android:navigationBarColor">#00000000</item>
+        <item name="android:windowBackground">#F6F5EE</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+</resources>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item type="id" name="fixture_instagram"/>
+    <item type="id" name="fixture_facebook"/>
+    <item type="id" name="fixture_youtube"/>
+    <item type="id" name="fixture_snapchat"/>
+    <item type="id" name="fixture_tiktok"/>
+    <item type="id" name="fixture_tiktok_lite"/>
+    <item type="id" name="fixture_chrome"/>
+    <item type="id" name="feed_tab"/>
+    <item type="id" name="tab_icon"/>
+    <item type="id" name="feed_timeline"/>
+    <item type="id" name="recycler_view"/>
+    <item type="id" name="row_feed_button_like"/>
+    <item type="id" name="stories_tray"/>
+    <item type="id" name="tab_bar"/>
+    <item type="id" name="action_bar_inbox_button"/>
+    <item type="id" name="clips_viewer_view_pager"/>
+    <item type="id" name="clips_viewer_like_button"/>
+    <item type="id" name="reels_player_container"/>
+    <item type="id" name="reels_like_button"/>
+    <item type="id" name="reel_player_page_container"/>
+    <item type="id" name="reel_watch_player"/>
+    <item type="id" name="reel_like_button"/>
+    <item type="id" name="spotlight_container"/>
+    <item type="id" name="spotlight_player_view"/>
+    <item type="id" name="spotlight_favorite_button"/>
+    <item type="id" name="opera_viewer"/>
+    <item type="id" name="url_bar"/>
+</resources>
