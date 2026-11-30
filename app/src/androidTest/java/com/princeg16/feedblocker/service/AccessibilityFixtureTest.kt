@@ -31,16 +31,22 @@ class AccessibilityFixtureTest {
     private var originalAccessibilityEnabled: String? = null
     private var originalMaster = true
     private var originalIdleTimeout = 0L
+    private var originalAutomationFlags = 0
     private var originalRules = emptyMap<BlockRule, Boolean>()
 
     @Before
     fun prepare() {
-        automation = instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
-        device = UiDevice.getInstance(instrumentation)
+        // UiDevice acquires its own UiAutomation using Configurator, so both
+        // calls must agree to keep Stillpoint enabled during interaction.
+        val flags = UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES
         Configurator.getInstance().apply {
+            originalAutomationFlags = uiAutomationFlags
             originalIdleTimeout = waitForIdleTimeout
+            setUiAutomationFlags(flags)
             setWaitForIdleTimeout(160)
         }
+        automation = instrumentation.getUiAutomation(flags)
+        device = UiDevice.getInstance(instrumentation)
         originalServices = getSecureSetting("enabled_accessibility_services")
         originalAccessibilityEnabled = getSecureSetting("accessibility_enabled")
         originalMaster = preferences.masterEnabled
@@ -60,13 +66,16 @@ class AccessibilityFixtureTest {
     @After
     fun cleanUp() {
         if (!::automation.isInitialized) return
-        Configurator.getInstance().setWaitForIdleTimeout(originalIdleTimeout)
         shell("am force-stop $FIXTURE_PACKAGE")
         restoreSecureSetting("enabled_accessibility_services", originalServices)
         restoreSecureSetting("accessibility_enabled", originalAccessibilityEnabled)
         instrumentation.runOnMainSync {
             preferences.masterEnabled = originalMaster
             originalRules.forEach(preferences::setRuleEnabled)
+        }
+        Configurator.getInstance().apply {
+            setWaitForIdleTimeout(originalIdleTimeout)
+            setUiAutomationFlags(originalAutomationFlags)
         }
     }
 
@@ -179,8 +188,9 @@ class AccessibilityFixtureTest {
             expect(label)
             setMaster(true)
             expectGone(label)
-            checkEventually("Automatic Home should leave the fixture app") {
-                device.currentPackageName != FIXTURE_PACKAGE
+            val launcher = device.launcherPackageName
+            checkEventually("Automatic Home should show the system launcher") {
+                launcher != null && device.currentPackageName == launcher
             }
             shell("am start -W -a android.settings.SETTINGS")
             checkEventually("Android Settings should stay usable") {
@@ -266,6 +276,7 @@ class AccessibilityFixtureTest {
                 " --es route $route --ez repeated_events $repeatedEvents",
         )
         assertTrue(result, result.contains("Status: ok"))
+        assertTrue("UI automation must leave Stillpoint connected", ServiceStatus.isConnected)
     }
 
     private fun sendReply(reply: String) {

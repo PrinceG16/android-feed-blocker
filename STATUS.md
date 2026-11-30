@@ -1,33 +1,13 @@
 # Stillpoint status
 
-## 30 November 2026 at 16:57 GMT
+## 30 November 2026 at 22:00 GMT
 
-The private repository is [PrinceG16/android-feed-blocker](https://github.com/PrinceG16/android-feed-blocker). GitHub verified PrinceG16 ownership and private visibility before the first push. The native dashboard, Accessibility service, platform rules, debug fixture, tests, Gradle wrapper, and CI are saved here. The intended release is Stillpoint 1.0.0, version code 2, package `com.princeg16.feedblocker`.
+The private project is [PrinceG16/android-feed-blocker](https://github.com/PrinceG16/android-feed-blocker). GitHub confirmed PrinceG16 ownership and private visibility. Stillpoint targets Android 8.0 and later. The release package is `com.princeg16.feedblocker`, version 1.0.0 with version code 2.
 
-- **Build** · The verified Gradle 8.13 wrapper, Temurin 17.0.21.1, SDK 36, and build-tools 36.0.0 produced the debug app and debug fixture APKs in Cloud.
-- **Unit tests** · The normal Gradle run completed 13 tests with two failures. The Instagram checks for a selected Home feed using alternate list and row IDs and for a Story root present alongside a clips pager both failed. A standalone earlier run passed before those assertions were added. Reproduce with `./gradlew :app:testDebugUnitTest`.
-- **Device checks** · The official Android 14 Play image and Google Emulator 37.3.10 are installed. KVM is unavailable. A software emulator started with sparse writable state but was still offline to ADB. No app behaviour, installer path, or update is verified.
-- **CI** · The first private run failed because the hosted runner lacked `sdkmanager`. This checkpoint includes verified-download provisioning for the official Android tools. Check the new run after push.
-- **Delivery** · A temporary release key exists in task-local private storage outside the repository and downloads. No signed release APK or private release download exists yet.
-- **Quota** · The official rate-limits endpoint returned HTTP 401 earlier. The platform subsequently reported a usage limit and showed 21:12 GMT as the next retry time. At 16:57 GMT neither authorized reset window was open. No reset was applied. The available Goal controls have no pause action.
+- **Build** · The clean Gradle 8.13 build with Temurin 17.0.21.1 and Android SDK 36 assembled the app, fixture, test and release APKs. All 13 unit tests passed. Debug and release lint each reported zero errors, four dependency version warnings and one backup compatibility warning.
+- **Private CI** · [Run 46471054442](https://github.com/PrinceG16/android-feed-blocker/actions/runs/46471054442) built successfully and saved the private debug artifact. The hosted Android 14 emulator ran 12 instrumented tests. Both dashboard tests passed and all 10 service fixture tests failed. The fixture harness now explicitly keeps normal Accessibility services enabled across AndroidX UI Automator and instrumentation. That fix is awaiting a runtime rerun.
+- **Cloud device** · The official Android 14 AOSP x86_64 emulator, build UE1A.230829.036.A1, is booted with user 0 unlocked after a slow software boot. The debug app, test and fixture APKs were installed with ADB. Service smoke test, live target-app checks, signed installation and update remain pending.
+- **Release** · The candidate APK is signed and both v2 and v3 signatures verified. Its SHA-256 is `ee653993be1f295e201281f895eb22eb4809b36e9dafb5f52c0b0ec55ca945af`. The separate test-only version 0.9.0, code 1, uses the same signing certificate. The temporary key stays in task-local private storage outside Git. GitHub created private draft 463696177. Its asset endpoint returned HTTP 401 twice from Cloud. A manual workflow with the repository's own token is being prepared to attach the exact APK or save a private artifact.
+- **Quota** · The user manually redeemed the first reset. The platform later reported a retry time of 21:56 GMT. Work resumed automatically after that time. The official rate-limits API still returns HTTP 401, so no percentage is inferred. The only remaining authorised redemption is the free banked Full reset expiring 1 December 2026 at 22:15 GMT, and only from 22:05 to 22:15 GMT that day at the stated quota threshold. No other reset was used.
 
-On resume, check the official usage controls and the checkpoint's CI run. Check whether the same Cloud workspace and temporary key survived. Then address the two Instagram assertions using the existing targeted evidence requirements and rerun the Gradle unit tests. Run lint, the Instagram fixture smoke test and the full instrumented suite on the Cloud emulator or the private hosted runner. Continue with official target-app installs, then sign, verify, and test the phone install and update before delivering the private release.
-
-The user authorized one free banked Full reset in each of these GMT windows, only at the stated threshold and after confirming exact offer and eligibility. The windows are 30 November 2026 18:15–18:25 and 1 December 2026 22:05–22:15. Leave other offers untouched.
-
-## Resumed after the first reset
-
-The user reported manually redeeming the first reset. It is used. The 1 December offer remains the only separately authorised reset. The official usage read returned HTTP 401 again after resumption.
-
-- **Build and unit tests** · A normal Gradle rerun produced the debug app, fixture and instrumentation APKs. All 13 unit tests passed using the same revision of the rule engine and tests.
-- **Compatibility** · The Android 8.0 insets path now guards the API 28 display-cutout access flagged by CI. A full lint and release build is running.
-- **Device and CI** · GitHub Actions run 46467906073 provisioned the SDK, then the Android test job stopped because the runner had no accessible `/dev/kvm`. This checkpoint adds a bounded Android 14 AOSP software-emulation fallback. The Cloud Play image reached Android system startup and still did not connect to ADB. A Cloud AOSP image is being prepared.
-- **Release** · The temporary signing key survived the reset. The signed release and installer/update evidence are pending.
-
-Next action is to check the updated CI and complete the fixture smoke test on the first reachable Android device.
-
-## Clean build and reachable Android 14
-
-A clean Gradle build passed all 13 unit tests and assembled the debug app, fixture, instrumentation and unsigned release APKs. Debug and release lint each reported zero errors and five dependency update warnings. Run 46469558870 found usable KVM on its hosted runner and stopped because the emulator could not find the newly created AVD. The next run uses one explicit AVD directory for both tools.
-
-The local Android 14 AOSP emulator is connected to ADB and finishing its first boot. Test the Instagram fixture first, then the suite and the dashboard. Signing and the lower-version APK are in progress for the installer and update checks.
+Next action is to run the corrected Instagram cold-Home fixture test, then the full instrumented suite. If the production code changes, rebuild and re-sign the APK before the exact-file installer and upgrade checks. Verify private delivery, update the route-by-route report and publish the private release after those checks.

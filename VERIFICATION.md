@@ -21,15 +21,15 @@ This report tracks version 1.0.0, version code 2, application ID `com.princeg16.
 
 | Check | Command or evidence source | Observed outcome |
 | --- | --- | --- |
-| Debug Android builds | Gradle 8.13, Temurin 17.0.21.1, Android SDK 36, Build Tools 36.0.0 | The app, fixture, and instrumentation APKs built in Cloud. Final clean-build recheck pending. |
-| Android lint | `./gradlew :app:lintDebug` | Pending |
-| Unit tests | `./gradlew :app:testDebugUnitTest`, JVM, constructed rule inputs | The latest 30 November Gradle run passed all 13 tests, including the two Instagram cases that failed at the earlier checkpoint. The cases cover Home, a shared Reel, Facebook viewer markers, Shorts versus a regular portrait video, Spotlight versus Stories, TikTok package identity, and hostname matching. [RuleEngineTest](app/src/test/java/com/princeg16/feedblocker/RuleEngineTest.kt) |
-| Instrumented accessibility fixture | Install the debug fixture with ADB and run `./gradlew :app:connectedDebugAndroidTest` | Untested. The API 34 software emulator started and ADB reported it offline. |
-| Private CI | GitHub Actions run and APK artifact | Initial run 46466420686 reported `sdkmanager: command not found`. The checkpoint adds official SDK provisioning for the next run. |
+| Clean Android build | 30 November 2026, Cloud, Gradle 8.13, Temurin 17.0.21.1, Android SDK 36, Build Tools 36.0.0 | Passed in 1m 23s. Assembled the debug app, fixture, instrumentation, and unsigned release APKs. |
+| Android lint | 30 November 2026, `./gradlew :app:lint` | Debug and release each reported 0 errors and 5 warnings. Four warnings were version notices for Gradle and the three AndroidX test dependencies. The other concerned the Android 12 data extraction rules attribute with a minimum API of 26. |
+| Unit tests | 30 November 2026, `./gradlew :app:testDebugUnitTest`, JVM, constructed rule inputs | 13 passed, including the two Instagram cases that failed at the earlier checkpoint. The cases cover Home, a shared Reel, Facebook viewer markers, Shorts versus a regular portrait video, Spotlight versus Stories, TikTok package identity, and hostname matching. [RuleEngineTest](app/src/test/java/com/princeg16/feedblocker/RuleEngineTest.kt) |
+| Instrumented accessibility fixture | Android 14 (API 34), official AOSP emulator image, ADB and connected instrumentation | The Android 14 Google Play image stayed offline to ADB. The AOSP software emulator subsequently connected. Fixture execution pending. |
+| Private CI | GitHub Actions runs and APK artifact | An initial run reported `sdkmanager: command not found`. After SDK provisioning, the next failed on runner KVM access. Run 46469558870 found KVM version 12 and failed on an unknown AVD location. The workflow now sets the AVD directory explicitly. [Run 46469558870](https://github.com/PrinceG16/android-feed-blocker/actions/runs/46469558870) |
 
 ## Target routes
 
-Android and app versions are recorded only for environments actually exercised. A fixture row demonstrates behavior against its own Android layouts. Unit tests demonstrate decisions for constructed inputs.
+Runtime rows give the Android and app versions exercised. A fixture row demonstrates behaviour against its own Android layouts. Unit tests demonstrate the decisions made for constructed inputs.
 
 Browser selector research used the Chrome and Firefox Android toolbar sources. Community field reports provided additional leads for native app selectors. Runtime compatibility depends on the version and needs the route tests below. [Chrome toolbar source](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/LocationBarModel.java) · [Firefox toolbar source](https://github.com/mozilla-firefox/firefox/blob/main/mobile/android/android-components/components/browser/toolbar/src/main/java/mozilla/components/browser/toolbar/BrowserToolbar.kt) · [Instagram and YouTube selector notes](https://github.com/K3vinb5/free-social/blob/main/docs/rules/RULES.md) · [Facebook selector example](https://github.com/cyberlog101238/ReelCount/blob/main/app/src/test/java/com/reelcount/app/TrackingEngineTest.kt) · [Selected app rule examples](https://github.com/Xeven777/Scrolless/blob/main/core/domain/src/main/java/com/scrolless/app/core/model/BlockableApp.kt)
 
@@ -43,6 +43,8 @@ Browser selector research used the Chrome and Firefox Android toolbar sources. C
 | Snapchat | [Snapchat's Android device support](https://help.snapchat.com/hc/en-us/articles/7012377684756-What-devices-does-Snapchat-support) · [Direct APK route](https://www.snapchat.com/additionaldownloads/) | Downloaded the official `com.snapchat.android` APK, version `14.32.0.54` (code `327472`). Its native libraries are ARM64 and ARMv7. |
 | TikTok and TikTok Lite | [TikTok download hub](https://www.tiktok.com/download) · [TikTok Play listing](https://play.google.com/store/apps/details?id=com.zhiliaoapp.musically) · [TikTok Lite Play listing](https://play.google.com/store/apps/details?id=com.tiktok.lite.go) | The desktop hub showed a QR code. The regular QR and Android Lite download routes returned AppsFlyer intents with `market://details` fallbacks for the two Play packages. The tested routes yielded no downloadable APK. |
 | Firefox | [Mozilla's Android installation guidance](https://support.mozilla.org/en-US/kb/install-firefox-your-phone-or-tablet) · [Mozilla archive](https://archive.mozilla.org/pub/fenix/releases/161.0/android/fenix-161.0-android-x86_64/) | Downloaded the official x86_64 `org.mozilla.firefox` APK, version `161.0` (code `2016197110`). |
+
+Static resource inspection of the downloaded APKs found the Firefox address field ID and Snapchat's `spotlight_container` ID. The Snapchat ID belongs to a full-size layout root in that APK. Whether these nodes are visible to Accessibility on each route requires a running app.
 
 ### Blocking behaviour
 
