@@ -1,5 +1,6 @@
 package com.princeg16.feedblocker.service
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -76,6 +77,7 @@ internal class BlockOverlay(private val context: Context) {
         }
     }
 
+    @SuppressLint("RtlHardcoded") // Coordinates come from physical screen bounds.
     private fun layoutParams(bounds: Rect): WindowManager.LayoutParams =
         WindowManager.LayoutParams(
             bounds.width(),
@@ -86,7 +88,7 @@ internal class BlockOverlay(private val context: Context) {
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.OPAQUE,
         ).apply {
-            gravity = Gravity.TOP or Gravity.START
+            gravity = Gravity.TOP or Gravity.LEFT
             x = bounds.left
             y = bounds.top
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {

@@ -11,6 +11,7 @@ import android.view.Gravity
 import android.view.TextureView
 import android.view.View
 import android.view.WindowInsets
+import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -116,6 +117,9 @@ class FixtureActivity : Activity() {
                     if (input.text.isNotBlank()) {
                         repliesSent++
                         input.text.clear()
+                        getSystemService(InputMethodManager::class.java)
+                            .hideSoftInputFromWindow(input.windowToken, 0)
+                        input.clearFocus()
                         sentCount.text = "Fixture replies sent $repliesSent"
                     }
                 })
@@ -174,7 +178,8 @@ class FixtureActivity : Activity() {
     }
 
     private fun instagramHome(page: LinearLayout, alternate: Boolean) {
-        page.addView(button("Fixture messages", R.id.action_bar_inbox_button) { display("instagram_dm") })
+        val messageId = if (alternate) View.NO_ID else R.id.action_bar_inbox_button
+        page.addView(button("Fixture messages", messageId) { display("instagram_dm") })
         page.addView(button("Fixture Stories", R.id.stories_tray) { display("instagram_story") })
 
         val feed = LinearLayout(this).apply {

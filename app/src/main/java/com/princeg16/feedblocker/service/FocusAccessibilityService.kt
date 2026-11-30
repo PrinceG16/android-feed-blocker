@@ -125,7 +125,7 @@ class FocusAccessibilityService : AccessibilityService() {
         }
 
         val rule = observed?.let { engine.detect(it.snapshot) }?.takeIf(preferences::isRuleEnabled)
-        if (rule == null || observed == null || sourcePackage == null || windowId == null) {
+        if (rule == null || sourcePackage == null || windowId == null) {
             if (sourcePackage != null) rememberAllowedScreen()
             removeBlock()
             return

@@ -69,7 +69,7 @@ internal class ScreenProbe(private val engine: RuleEngine) {
                     in RuleEngine.instagramFeedSurfaces -> feed.putIfAbsent(name, node.screenBounds())
                     in bottomBarSelectors -> navigationBar = node.screenBounds()
                     in storyTraySelectors -> stories = node.screenBounds()
-                    in RuleEngine.instagramInboxButtons -> if (node.isEnabled && originalId != null) {
+                    in RuleEngine.instagramInboxButtons -> if (node.isEnabled) {
                         messages = originalId to node.screenBounds()
                     }
                     "tab_icon" -> if (node.isSelected) {

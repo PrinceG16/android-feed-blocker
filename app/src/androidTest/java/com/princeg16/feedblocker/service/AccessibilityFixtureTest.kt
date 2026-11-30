@@ -174,6 +174,11 @@ class AccessibilityFixtureTest {
             checkEventually("Automatic Home should leave the fixture app") {
                 device.currentPackageName != FIXTURE_PACKAGE
             }
+            shell("am start -W -a android.settings.SETTINGS")
+            checkEventually("Android Settings should stay usable") {
+                device.currentPackageName == "com.android.settings"
+            }
+            assertNoBlock("TikTok blocked")
             openFixture("unrelated")
             expect("Unrelated fixture screen")
         }

@@ -21,9 +21,9 @@ This report tracks version 1.0.0, version code 2, application ID `com.princeg16.
 
 | Check | Command or evidence source | Observed outcome |
 | --- | --- | --- |
-| Android debug builds | `./gradlew :app:assembleDebug :fixture:assembleDebug`, Gradle 8.13, Temurin 17.0.21.1, API 36 | Both APKs produced in Cloud. |
+| Debug Android builds | Gradle 8.13, Temurin 17.0.21.1, Android SDK 36, Build Tools 36.0.0 | The app, fixture, and instrumentation APKs built in Cloud. Final clean-build recheck pending. |
 | Android lint | `./gradlew :app:lintDebug` | Pending |
-| Unit tests | `./gradlew :app:testDebugUnitTest` | 11 passed and 2 failed. The failures covered an alternate Instagram Home selector and a Story exclusion. |
+| Unit tests | `./gradlew :app:testDebugUnitTest`, JVM, constructed rule inputs | The latest 30 November Gradle run passed all 13 tests, including the two Instagram cases that failed at the earlier checkpoint. The cases cover Home, a shared Reel, Facebook viewer markers, Shorts versus a regular portrait video, Spotlight versus Stories, TikTok package identity, and hostname matching. [RuleEngineTest](app/src/test/java/com/princeg16/feedblocker/RuleEngineTest.kt) |
 | Instrumented accessibility fixture | Install the debug fixture with ADB and run `./gradlew :app:connectedDebugAndroidTest` | Untested. The API 34 software emulator started and ADB reported it offline. |
 | Private CI | GitHub Actions run and APK artifact | Initial run 46466420686 reported `sdkmanager: command not found`. The checkpoint adds official SDK provisioning for the next run. |
 
@@ -32,6 +32,19 @@ This report tracks version 1.0.0, version code 2, application ID `com.princeg16.
 Android and app versions are recorded only for environments actually exercised. A fixture row demonstrates behavior against its own Android layouts. Unit tests demonstrate decisions for constructed inputs.
 
 Browser selector research used the Chrome and Firefox Android toolbar sources. Community field reports provided additional leads for native app selectors. Runtime compatibility depends on the version and needs the route tests below. [Chrome toolbar source](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/LocationBarModel.java) · [Firefox toolbar source](https://github.com/mozilla-firefox/firefox/blob/main/mobile/android/android-components/components/browser/toolbar/src/main/java/mozilla/components/browser/toolbar/BrowserToolbar.kt) · [Instagram and YouTube selector notes](https://github.com/K3vinb5/free-social/blob/main/docs/rules/RULES.md) · [Facebook selector example](https://github.com/cyberlog101238/ReelCount/blob/main/app/src/test/java/com/reelcount/app/TrackingEngineTest.kt) · [Selected app rule examples](https://github.com/Xeven777/Scrolless/blob/main/core/domain/src/main/java/com/scrolless/app/core/model/BlockableApp.kt)
+
+### Official app acquisition
+
+| App | Official source | What was available in Cloud |
+| --- | --- | --- |
+| Instagram | [Meta Google Play listing](https://play.google.com/store/apps/details?id=com.instagram.android) | Play listing located. Samsung Galaxy Store detail lookup returned HTTP 404. |
+| Facebook | [Meta Google Play listing](https://play.google.com/store/apps/details?id=com.facebook.katana) · [Samsung install guidance](https://www.samsung.com/uk/support/mobile-devices/how-do-i-install-the-facebook-app-on-my-samsung-galaxy-device/) | Play listing located. Samsung's instructions point to Play and the Galaxy Store detail lookup returned HTTP 404. |
+| YouTube | [YouTube download guidance](https://support.google.com/youtube/answer/3227660) · [Google Play listing](https://play.google.com/store/apps/details?id=com.google.android.youtube) | Google's instructions point to Play for Android phones. |
+| Snapchat | [Snapchat's Android device support](https://help.snapchat.com/hc/en-us/articles/7012377684756-What-devices-does-Snapchat-support) · [Direct APK route](https://www.snapchat.com/additionaldownloads/) | Downloaded the official `com.snapchat.android` APK, version `14.32.0.54` (code `327472`). Its native libraries are ARM64 and ARMv7. |
+| TikTok and TikTok Lite | [TikTok download hub](https://www.tiktok.com/download) · [TikTok Play listing](https://play.google.com/store/apps/details?id=com.zhiliaoapp.musically) · [TikTok Lite Play listing](https://play.google.com/store/apps/details?id=com.tiktok.lite.go) | The desktop hub showed a QR code. The regular QR and Android Lite download routes returned AppsFlyer intents with `market://details` fallbacks for the two Play packages. The tested routes yielded no downloadable APK. |
+| Firefox | [Mozilla's Android installation guidance](https://support.mozilla.org/en-US/kb/install-firefox-your-phone-or-tablet) · [Mozilla archive](https://archive.mozilla.org/pub/fenix/releases/161.0/android/fenix-161.0-android-x86_64/) | Downloaded the official x86_64 `org.mozilla.firefox` APK, version `161.0` (code `2016197110`). |
+
+### Blocking behaviour
 
 | App or browser | Version | Android | Route | Evidence | Outcome |
 | --- | --- | --- | --- | --- | --- |

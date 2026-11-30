@@ -14,3 +14,14 @@ The private repository is [PrinceG16/android-feed-blocker](https://github.com/Pr
 On resume, check the official usage controls and the checkpoint's CI run. Check whether the same Cloud workspace and temporary key survived. Then address the two Instagram assertions using the existing targeted evidence requirements and rerun the Gradle unit tests. Run lint, the Instagram fixture smoke test and the full instrumented suite on the Cloud emulator or the private hosted runner. Continue with official target-app installs, then sign, verify, and test the phone install and update before delivering the private release.
 
 The user authorized one free banked Full reset in each of these GMT windows, only at the stated threshold and after confirming exact offer and eligibility. The windows are 30 November 2026 18:15–18:25 and 1 December 2026 22:05–22:15. Leave other offers untouched.
+
+## Resumed after the first reset
+
+The user reported manually redeeming the first reset. It is used. The 1 December offer remains the only separately authorised reset. The official usage read returned HTTP 401 again after resumption.
+
+- **Build and unit tests** · A normal Gradle rerun produced the debug app, fixture and instrumentation APKs. All 13 unit tests passed using the same revision of the rule engine and tests.
+- **Compatibility** · The Android 8.0 insets path now guards the API 28 display-cutout access flagged by CI. A full lint and release build is running.
+- **Device and CI** · GitHub Actions run 46467906073 provisioned the SDK, then the Android test job stopped because the runner had no accessible `/dev/kvm`. This checkpoint adds a bounded Android 14 AOSP software-emulation fallback. The Cloud Play image reached Android system startup and still did not connect to ADB. A Cloud AOSP image is being prepared.
+- **Release** · The temporary signing key survived the reset. The signed release and installer/update evidence are pending.
+
+Next action is to check the updated CI and complete the fixture smoke test on the first reachable Android device.

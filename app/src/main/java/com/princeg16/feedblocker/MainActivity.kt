@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
@@ -466,13 +467,24 @@ class MainActivity : Activity() {
                 )
                 target.setPadding(safe.left, safe.top, safe.right, safe.bottom)
             } else {
-                val cutout = if (Build.VERSION.SDK_INT >= 28) insets.displayCutout else null
-                target.setPadding(
-                    maxOf(insets.systemWindowInsetLeft, cutout?.safeInsetLeft ?: 0),
-                    maxOf(insets.systemWindowInsetTop, cutout?.safeInsetTop ?: 0),
-                    maxOf(insets.systemWindowInsetRight, cutout?.safeInsetRight ?: 0),
-                    maxOf(insets.systemWindowInsetBottom, cutout?.safeInsetBottom ?: 0),
+                val safe = Rect(
+                    insets.systemWindowInsetLeft,
+                    insets.systemWindowInsetTop,
+                    insets.systemWindowInsetRight,
+                    insets.systemWindowInsetBottom,
                 )
+                if (Build.VERSION.SDK_INT >= 28) {
+                    val cutout = insets.displayCutout
+                    if (cutout != null) {
+                        safe.set(
+                            maxOf(safe.left, cutout.safeInsetLeft),
+                            maxOf(safe.top, cutout.safeInsetTop),
+                            maxOf(safe.right, cutout.safeInsetRight),
+                            maxOf(safe.bottom, cutout.safeInsetBottom),
+                        )
+                    }
+                }
+                target.setPadding(safe.left, safe.top, safe.right, safe.bottom)
             }
             insets
         }
