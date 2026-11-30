@@ -107,6 +107,17 @@ class Phone:
     ) -> ET.Element:
         return self.wait_ui(lambda nodes: self.find(nodes, labels, packages), " / ".join(labels), seconds)
 
+    @staticmethod
+    def click_target(node: ET.Element, nodes: list[ET.Element]) -> ET.Element | None:
+        # Preference titles are usually children of the clickable row.
+        parent = {child: candidate for candidate in nodes for child in candidate}
+        current = node
+        while current is not None:
+            if current.get("clickable") == "true":
+                return current
+            current = parent.get(current)
+        return None
+
     def tap(self, node: ET.Element) -> None:
         bounds = re.fullmatch(r"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", node.get("bounds", ""))
         if not bounds:
@@ -220,8 +231,9 @@ def open_service_settings(phone: Phone) -> None:
             phone.tap(item)
             return
         submenu = phone.find(nodes, ("Installed apps", "Downloaded apps", "Installed services"), SETTINGS)
-        if submenu is not None and submenu.get("clickable") == "true":
-            phone.tap(submenu)
+        target = phone.click_target(submenu, nodes) if submenu is not None else None
+        if target is not None:
+            phone.tap(target)
         else:
             phone.scroll(down=True)
     raise VerificationError("Stillpoint did not appear in Android Accessibility settings")
@@ -246,10 +258,11 @@ def accessibility_enabled(phone: Phone) -> bool:
 
 def service_bound(phone: Phone) -> bool:
     dump = phone.shell("dumpsys", "accessibility")
-    return any(
-        PACKAGE in line and "unbound" not in line.casefold()
-        for line in dump.splitlines()
-        if re.search(r"\bbound services\b", line, re.IGNORECASE)
+    # Android 14 reports the service label in Bound services and the component
+    # separately in Enabled services.
+    bound = re.search(r"Bound services:\{(.*?)\n[ \t]*Enabled services:", dump, re.DOTALL)
+    return bound is not None and (
+        PACKAGE in bound.group(1) or re.search(r"Service\[label=Stillpoint[,\]]", bound.group(1)) is not None
     )
 
 
@@ -346,7 +359,10 @@ def verify(lower: Path, final: Path) -> None:
             raise VerificationError("The update did not preserve the Instagram Home feed preference")
         print("UPDATE | Pass. Android Package Installer updated code 1 to 2 and retained the rule set to off", flush=True)
     finally:
-        phone.shell("rm", "-f", lower_remote, final_remote, required=False)
+        try:
+            phone.shell("rm", "-f", lower_remote, final_remote, required=False)
+        except VerificationError:
+            pass
 
 
 def main() -> int:

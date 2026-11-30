@@ -227,9 +227,13 @@ class FixtureActivity : Activity() {
     private fun facebookControlLayout(page: LinearLayout, surface: Boolean) {
         val layout = FrameLayout(this)
         if (surface) {
-            layout.addView(TextureView(this).apply {
+            val videoSurface = object : TextureView(this) {
+                // Model a player that exposes its surface class in Accessibility on Android 14.
+                override fun getAccessibilityClassName(): CharSequence = TextureView::class.java.name
+            }.apply {
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
-            }, FrameLayout.LayoutParams(-1, -1))
+            }
+            layout.addView(videoSurface, FrameLayout.LayoutParams(-1, -1))
         }
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

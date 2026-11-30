@@ -188,9 +188,12 @@ class AccessibilityFixtureTest {
             expect(label)
             setMaster(true)
             expectGone(label)
-            val launcher = device.launcherPackageName
-            checkEventually("Automatic Home should show the system launcher") {
-                launcher != null && device.currentPackageName == launcher
+            val launcher = defaultLauncherPackage()
+            checkEventually("Automatic Home should resume the system launcher") {
+                shell("dumpsys activity activities").lineSequence().any { line ->
+                    ("topResumedActivity" in line || "mResumedActivity" in line) &&
+                        " $launcher/" in line
+                }
             }
             shell("am start -W -a android.settings.SETTINGS")
             checkEventually("Android Settings should stay usable") {
@@ -277,6 +280,16 @@ class AccessibilityFixtureTest {
         )
         assertTrue(result, result.contains("Status: ok"))
         assertTrue("UI automation must leave Stillpoint connected", ServiceStatus.isConnected)
+    }
+
+    private fun defaultLauncherPackage(): String {
+        val home = shell(
+            "cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME",
+        )
+        val component = home.lineSequence().map(String::trim)
+            .lastOrNull { it.matches(Regex("[A-Za-z0-9_.]+/[A-Za-z0-9_.$]+")) }
+        checkNotNull(component) { "Android did not resolve a default Home activity" }
+        return component.substringBefore('/')
     }
 
     private fun sendReply(reply: String) {

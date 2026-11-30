@@ -26,7 +26,7 @@ This report tracks version 1.0.0, version code 2, application ID `com.princeg16.
 | Unit tests | 30 November 2026, `./gradlew :app:testDebugUnitTest`, JVM, constructed rule inputs | 13 passed, including the two Instagram cases that failed at the earlier checkpoint. The cases cover Home, a shared Reel, Facebook viewer markers, Shorts versus a regular portrait video, Spotlight versus Stories, TikTok package identity, and hostname matching. [RuleEngineTest](app/src/test/java/com/princeg16/feedblocker/RuleEngineTest.kt) |
 | Cloud emulator | Android 14 (API 34), AOSP build `UE1A.230829.036.A1`, x86_64, Android Emulator 37.3.10, software acceleration | The Play image stayed offline to ADB. The AOSP image booted with user 0 unlocked following a GNSS watchdog restart. The debug, instrumentation and fixture APKs were installed with ADB. System process, Quickstep and System UI ANRs blocked the local fixture run at this checkpoint. |
 | Hosted build and debug APK | GitHub Actions, private run 46471054442 | Build job passed lint, unit tests and assembly and uploaded `stillpoint-ci-debug` (artifact 15401848715). [Run 46471054442](https://github.com/PrinceG16/android-feed-blocker/actions/runs/46471054442) |
-| Hosted instrumented tests | GitHub Actions Android 14 (API 34) emulator, run 46471054442 | Ran 12 tests. Both dashboard tests passed, covering onboarding disclosure and persisted switches. All 10 accessibility fixture tests failed while the test harness suppressed normal services. The harness now enables the AndroidX UI Automator and instrumentation keep-services flags. Run 46522816420 booted Android and started the corrected test suite. [Hosted results](https://github.com/PrinceG16/android-feed-blocker/actions/runs/46471054442) · [Corrected harness rerun](https://github.com/PrinceG16/android-feed-blocker/actions/runs/46522816420) |
+| Hosted instrumented tests | GitHub Actions Android 14 (API 34) emulator | Run 46471054442 passed both dashboard tests and failed all 10 fixture tests. The harness now enables the AndroidX UI Automator and instrumentation keep-services flags. Rerun 46522816420 passed 10 of 12 tests. The TikTok fixture launcher assertion and Facebook alternate player return assertion failed. The next fixture revision checks the resumed launcher through Android's test shell and explicitly exposes the synthetic Facebook texture class. [Initial run](https://github.com/PrinceG16/android-feed-blocker/actions/runs/46471054442) · [Corrected harness rerun](https://github.com/PrinceG16/android-feed-blocker/actions/runs/46522816420) |
 | Free device lab fallback | Firebase Test Lab Spark plan | A Firebase project with authorised Google credentials was unavailable. No builds or tests were submitted to Firebase. [Test Lab setup](https://firebase.google.com/docs/test-lab/android/command-line) |
 
 ## Target routes
@@ -69,14 +69,29 @@ Static resource inspection of the downloaded APKs found the Firefox address fiel
 | TikTok Lite | — | — | Cold launch, warm return, link launch, then switch to an unrelated app | — | Untested |
 | Browser | — | — | TikTok URL, an unrelated page mentioning TikTok, a search query, and a lookalike hostname | — | Untested |
 
+### Instrumented fixture routes
+
+The fixtures below ran with the real debug Accessibility service against the separate `com.princeg16.feedblocker.fixture` app, version `1.0-fixture` (code 1), on the hosted Android 14 (API 34) emulator. The layouts and reply flow are synthetic. The harness used ADB to install the fixture and Android's test shell to set Accessibility permissions. [Run 46522816420](https://github.com/PrinceG16/android-feed-blocker/actions/runs/46522816420) · [Fixture test code](app/src/androidTest/java/com/princeg16/feedblocker/service/AccessibilityFixtureTest.kt)
+
+| Fixture route | Observed result |
+| --- | --- |
+| Instagram cold Home, messages, shared Reel, return to conversation | Passed. The Home block left navigation reachable. The test sent a synthetic reply, opened a synthetic Reel, returned by Android Back and sent another reply in the same conversation. |
+| Instagram alternate Home and allowed destinations | Passed. Stories, search, posting and profile destinations remained reachable in the fixture. |
+| Facebook feed, Reel, return to feed, ambiguous screen | Passed. The Reel returned to the fixture feed. An ambiguous screen remained open. |
+| Facebook alternate player with fullscreen video | Failed. The expected Android Back return from the alternate player did not appear. |
+| YouTube regular portrait layout, Short and alternate Short | Passed. The portrait fixture stayed open. Both Shorts routes returned to the previous fixture screen. |
+| Snapchat friend's Story, Spotlight and alternate Spotlight | Passed. The Story fixture stayed open. Both Spotlight routes returned to the Story. |
+| TikTok app and Lite package mappings | Failed. The whole-app test did not observe the expected automatic return to the system launcher. |
+| Browser confirmed TikTok hostname and allowed controls | Passed. The TikTok address triggered Back. Unrelated, search, lookalike and in-progress entry states remained usable. |
+
 ## Service and edge cases
 
 | Check | Environment and evidence | Observed outcome |
 | --- | --- | --- |
-| Master switch disables blocking and clears any block UI | — | Untested |
-| Individual rule switch disables only that rule | — | Untested |
-| Permission off and on again through Android Settings | — | Untested |
-| Foreground changes and unrelated screens stay usable | — | Untested |
-| Missing signals and alternate layouts stay usable | — | Untested |
-| Repeated events and Back do not create a navigation loop | — | Untested |
-| Playback before interception, including brief frames or audio | — | Untested |
+| Master switch disables blocking and clears a block | Android 14 hosted fixture and debug app | Passed against Instagram Home fixture. |
+| Individual rule switch disables only that rule | Android 14 hosted dashboard and Instagram Home fixture | Passed. The dashboard test checked persisted controls and an unchanged neighbouring rule. The fixture test cleared and restored an active block with its individual rule. |
+| Permission off and on again | Android 14 hosted fixture, service setup through Android test shell | Passed on the fixture. The separate user-facing Settings path is tracked under phone installation. |
+| Allowed screens and cross-app switching | Android 14 hosted fixture | The allowed Instagram and browser fixture routes stayed usable. Cross-app switching through the whole-app fixture was pending a rerun after the launcher assertion failed. |
+| Missing signals and alternate layouts | Android 14 hosted fixture | Ambiguous Facebook and normal portrait YouTube layouts remained accessible. Confirmed alternate Instagram, YouTube and Snapchat fixtures passed as recorded above. |
+| Repeated events and Back do not create a navigation loop | Android 14 hosted fixture | Passed. A stuck Shorts fixture received exactly one automatic Back during repeated events. |
+| Playback before interception, including brief frames or audio | Official target app with real media | Untested. The fixtures exercise navigation and contain no playable clips. |
