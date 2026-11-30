@@ -1,0 +1,115 @@
+name: Deliver signed Stillpoint 1.0.0 APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      blob_sha:
+        description: Git object ID of the privately staged signed APK
+        required: true
+        type: string
+      apk_sha256:
+        description: SHA-256 of the signed APK
+        required: true
+        type: string
+      target_commit:
+        description: Full commit SHA recorded on the private release draft
+        required: true
+        type: string
+
+concurrency:
+  group: stillpoint-v1-0-0-asset
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  deliver:
+    if: github.repository == 'PrinceG16/android-feed-blocker' && github.event.repository.private == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      EXPECTED_REPO: PrinceG16/android-feed-blocker
+      RELEASE_ID: '463696177'
+      RELEASE_TAG: v1.0.0
+      APK_NAME: stillpoint-1.0.0.apk
+      BLOB_SHA: ${{ inputs.blob_sha }}
+      APK_SHA256: ${{ inputs.apk_sha256 }}
+      TARGET_COMMIT: ${{ inputs.target_commit }}
+    steps:
+      - name: Fetch and verify the signed APK
+        shell: bash
+        run: |
+          if [[ ! "$BLOB_SHA" =~ ^[0-9a-f]{40}$ || ! "$APK_SHA256" =~ ^[0-9a-f]{64}$ || ! "$TARGET_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+            echo '::error::The blob, APK and commit inputs must be full hexadecimal hashes.'
+            exit 1
+          fi
+          gh api "repos/$EXPECTED_REPO" | jq -e --arg expected "$EXPECTED_REPO" \
+            '.private and .full_name == $expected and .owner.login == "PrinceG16"' >/dev/null
+          gh api "repos/$EXPECTED_REPO/releases/$RELEASE_ID" | jq -e --arg tag "$RELEASE_TAG" --arg commit "$TARGET_COMMIT" \
+            '.draft and .tag_name == $tag and .target_commitish == $commit' >/dev/null
+
+          umask 077
+          apk="$RUNNER_TEMP/$APK_NAME"
+          gh api "repos/$EXPECTED_REPO/git/blobs/$BLOB_SHA" | \
+            jq -er --arg sha "$BLOB_SHA" 'select(.sha == $sha and .encoding == "base64") | .content' | \
+            base64 --decode > "$apk"
+          printf '%s  %s\n' "$APK_SHA256" "$apk" | sha256sum --check
+
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          build_tools="$sdk_root/build-tools/36.0.0"
+          if [[ -x "$build_tools/apksigner" && -x "$build_tools/aapt" ]]; then
+            "$build_tools/apksigner" verify --verbose --print-certs "$apk"
+            badging="$("$build_tools/aapt" dump badging "$apk")"
+            grep -Fq "package: name='com.princeg16.feedblocker' versionCode='2' versionName='1.0.0'" <<< "$badging"
+          else
+            echo '::notice::SDK Build Tools 36.0.0 are unavailable. The APK matches the supplied SHA-256; signature and manifest checks were skipped on this runner.'
+          fi
+          printf 'SIGNED_APK_PATH=%s\n' "$apk" >> "$GITHUB_ENV"
+
+      - name: Attach the APK to the private release draft
+        id: release_upload
+        continue-on-error: true
+        shell: bash
+        run: |
+          release_path="repos/$EXPECTED_REPO/releases/$RELEASE_ID"
+          release="$(gh api "$release_path")"
+          jq -e --arg tag "$RELEASE_TAG" --arg commit "$TARGET_COMMIT" \
+            '.draft and .tag_name == $tag and .target_commitish == $commit' <<< "$release" >/dev/null
+
+          expected_digest="sha256:$APK_SHA256"
+          if jq -e --arg apk "$APK_NAME" --arg digest "$expected_digest" \
+            '.assets | length == 1 and .[0].name == $apk and .[0].digest == $digest' <<< "$release" >/dev/null; then
+            echo 'The draft already has the verified APK.'
+            exit 0
+          fi
+          jq -e '.assets | length == 0' <<< "$release" >/dev/null
+          if ! gh release upload "$RELEASE_TAG" "$SIGNED_APK_PATH" --repo "$EXPECTED_REPO"; then
+            echo '::warning::The upload command failed. Checking the draft for the exact asset before using fallback.'
+          fi
+          gh api "$release_path" | jq -e --arg apk "$APK_NAME" --arg digest "$expected_digest" \
+            '.assets | length == 1 and .[0].name == $apk and .[0].digest == $digest' >/dev/null
+
+      - name: Confirm private fallback is still needed
+        id: fallback
+        if: steps.release_upload.outcome == 'failure'
+        shell: bash
+        run: |
+          gh api "repos/$EXPECTED_REPO" | jq -e --arg expected "$EXPECTED_REPO" \
+            '.private and .full_name == $expected and .owner.login == "PrinceG16"' >/dev/null
+          release="$(gh api "repos/$EXPECTED_REPO/releases/$RELEASE_ID")"
+          jq -e --arg tag "$RELEASE_TAG" --arg commit "$TARGET_COMMIT" \
+            '.draft and .tag_name == $tag and .target_commitish == $commit' <<< "$release" >/dev/null
+          if ! jq -e --arg apk "$APK_NAME" --arg digest "sha256:$APK_SHA256" \
+            '.assets | length == 1 and .[0].name == $apk and .[0].digest == $digest' <<< "$release" >/dev/null; then
+            printf 'needed=true\n' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Save the signed APK as a private artifact if attachment fails
+        if: steps.fallback.outputs.needed == 'true' && github.event.repository.private == true
+        uses: actions/upload-artifact@v4
+        with:
+          name: stillpoint-1.0.0-signed
+          path: ${{ env.SIGNED_APK_PATH }}
+          if-no-files-found: error
+          retention-days: 7
