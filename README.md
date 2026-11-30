@@ -39,6 +39,10 @@ On Instagram Home, Stillpoint covers the feed region while keeping native naviga
 
 The web rule recognizes address controls in Chrome, Chrome Beta, Chrome Dev, Chrome Canary, Brave, and Firefox. It needs a visible address for the active page. Hidden bars, in-app browsers, and other browser variants may leave a page usable.
 
+## Dashboard preview
+
+<img src="docs/stillpoint-dashboard.webp" width="360" alt="Stillpoint dashboard on Android 14 before enabling Accessibility">
+
 ## Privacy and controls
 
 Android's Accessibility permission lets Stillpoint inspect the foreground app and inspect relevant user interface nodes in supported apps. Stillpoint uses package identity, screen-specific structural signals, and the visible address field of supported browsers to make blocking decisions on the device. It stores your settings locally and has no Internet permission. It does not store or transmit screen contents, messages, credentials, or screenshots.

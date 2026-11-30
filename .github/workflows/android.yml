@@ -4,6 +4,19 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      qa_previous_blob:
+        description: Private Git blob for signed Stillpoint 0.9.0 build 1
+        type: string
+        required: false
+      qa_release_blob:
+        description: Private Git blob for signed Stillpoint 1.0.0 build 2
+        type: string
+        required: false
+      qa_release_sha256:
+        description: SHA-256 of the signed release APK
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -65,7 +78,10 @@ jobs:
         if: matrix.check == 'build'
         run: ./gradlew --no-daemon --continue :app:lint :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :fixture:assembleDebug
       - name: Save CI APK
-        if: matrix.check == 'build' && github.event.repository.private == true
+        if: >-
+          matrix.check == 'build' && github.event.repository.private == true &&
+          (github.event_name != 'workflow_dispatch' ||
+          (inputs.qa_previous_blob == '' && inputs.qa_release_blob == '' && inputs.qa_release_sha256 == ''))
         uses: actions/upload-artifact@v4
         with:
           name: stillpoint-ci-debug
@@ -74,6 +90,7 @@ jobs:
           retention-days: 7
 
       - name: Install emulator and boot Android 34
+        id: emulator
         if: matrix.check == 'instrumented'
         shell: bash
         run: |
@@ -132,3 +149,104 @@ jobs:
           ./gradlew --no-daemon :fixture:assembleDebug
           adb install fixture/build/outputs/apk/debug/fixture-debug.apk
           ./gradlew --no-daemon :app:connectedDebugAndroidTest
+
+      - name: Report emulator state after a fixture failure
+        if: matrix.check == 'instrumented' && failure()
+        shell: bash
+        run: |
+          if ! command -v adb >/dev/null || [[ "$(timeout 10 adb get-state 2>/dev/null || true)" != device ]]; then
+            echo 'The emulator is unavailable for post-test diagnostics.'
+            exit 0
+          fi
+
+          fingerprint="$(timeout 10 adb shell getprop ro.build.fingerprint || true)"
+          printf 'Android build fingerprint: %s\n' "$fingerprint"
+          timeout 10 adb shell dumpsys activity activities | sed -nE \
+            's/^.*(topResumedActivity|mResumedActivity)[=:][[:space:]]*.* u[0-9]+ ([A-Za-z0-9_.]+\/[A-Za-z0-9_.$]+)[[:space:]}].*$/Post-test focused component: \2/p' | sort -u || true
+
+          component='com.princeg16.feedblocker/.service.FocusAccessibilityService'
+          services="$(timeout 10 adb shell settings get secure enabled_accessibility_services || true)"
+          service_state="$(timeout 10 adb shell dumpsys activity services "$component" || true)"
+          if [[ "$services" == *'com.princeg16.feedblocker/'* ]]; then
+            echo 'Stillpoint listed in enabled Accessibility services after cleanup: yes'
+          else
+            echo 'Stillpoint listed in enabled Accessibility services after cleanup: no'
+          fi
+          if [[ "$service_state" == *'hasBound=true'* ]]; then
+            echo 'Stillpoint service bound after cleanup: yes'
+          else
+            echo 'Stillpoint service bound after cleanup: no'
+          fi
+
+      - name: Save private fixture test results after a failure
+        if: matrix.check == 'instrumented' && failure() && github.event.repository.private == true
+        uses: actions/upload-artifact@v4
+        with:
+          name: stillpoint-fixture-test-results
+          path: app/build/outputs/androidTest-results/connected/debug/**/TEST-*.xml
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Verify signed APK install and update through Android
+        if: >-
+          ${{ !cancelled() && matrix.check == 'instrumented' && steps.emulator.outcome == 'success' &&
+          github.event_name == 'workflow_dispatch' && github.repository == 'PrinceG16/android-feed-blocker' &&
+          github.event.repository.private == true &&
+          (inputs.qa_previous_blob != '' || inputs.qa_release_blob != '' || inputs.qa_release_sha256 != '') }}
+        timeout-minutes: 12
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS_BLOB: ${{ inputs.qa_previous_blob }}
+          RELEASE_BLOB: ${{ inputs.qa_release_blob }}
+          RELEASE_SHA256: ${{ inputs.qa_release_sha256 }}
+        run: |
+          if [[ ! "$PREVIOUS_BLOB" =~ ^[0-9a-f]{40}$ || ! "$RELEASE_BLOB" =~ ^[0-9a-f]{40}$ || ! "$RELEASE_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo '::error::The optional installer check requires two full Git blob IDs and a full release SHA-256.'
+            exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY" | jq -e \
+            '.private and .full_name == "PrinceG16/android-feed-blocker" and .owner.login == "PrinceG16"' >/dev/null
+          if [[ "$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" != 1 ]]; then
+            echo '::error::The Android emulator is no longer running.'
+            exit 1
+          fi
+
+          fetch_verified_blob() {
+            local object_id="$1" apk="$2"
+            gh api "repos/$GITHUB_REPOSITORY/git/blobs/$object_id" | \
+              jq -er --arg sha "$object_id" 'select(.sha == $sha and .encoding == "base64") | .content' | \
+              base64 --decode > "$apk"
+            if [[ "$(git hash-object --no-filters "$apk")" != "$object_id" ]]; then
+              echo '::error::The APK bytes do not match the requested Git object.'
+              return 1
+            fi
+          }
+
+          umask 077
+          previous_apk="$RUNNER_TEMP/stillpoint-0.9.0-qa.apk"
+          release_apk="$RUNNER_TEMP/stillpoint-1.0.0.apk"
+          fetch_verified_blob "$PREVIOUS_BLOB" "$previous_apk"
+          fetch_verified_blob "$RELEASE_BLOB" "$release_apk"
+          printf '%s  %s\n' "$RELEASE_SHA256" "$release_apk" | sha256sum --check
+          unset GH_TOKEN
+
+          build_tools="$ANDROID_HOME/build-tools/36.0.0"
+          apk_certificate() {
+            local report
+            report="$("$build_tools/apksigner" verify --verbose --print-certs "$1")" || return 1
+            grep -Fxq 'Number of signers: 1' <<< "$report" || return 1
+            sed -n 's/^Signer #1 certificate SHA-256 digest: //p' <<< "$report"
+          }
+          previous_cert="$(apk_certificate "$previous_apk")"
+          release_cert="$(apk_certificate "$release_apk")"
+          if [[ ! "$previous_cert" =~ ^[0-9a-f]{64}$ || "$previous_cert" != "$release_cert" ]]; then
+            echo '::error::Expected a valid, matching APK signing certificate on both versions.'
+            exit 1
+          fi
+          previous_package="$("$build_tools/aapt" dump badging "$previous_apk")"
+          release_package="$("$build_tools/aapt" dump badging "$release_apk")"
+          grep -Fq "package: name='com.princeg16.feedblocker' versionCode='1' versionName='0.9.0'" <<< "$previous_package"
+          grep -Fq "package: name='com.princeg16.feedblocker' versionCode='2' versionName='1.0.0'" <<< "$release_package"
+          echo 'Verified matching signing identity and the expected versions before opening Android Package Installer.'
+          python3 -B tools/verify_phone_install.py "$previous_apk" "$release_apk"

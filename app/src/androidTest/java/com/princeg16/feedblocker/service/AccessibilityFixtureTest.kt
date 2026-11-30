@@ -291,11 +291,19 @@ class AccessibilityFixtureTest {
     }
 
     private fun expect(text: String) {
-        assertTrue("Missing visible text '$text'", device.wait(Until.hasObject(By.text(text)), TIMEOUT))
+        val found = device.wait(Until.hasObject(By.text(text)), TIMEOUT)
+        assertTrue(
+            "Missing visible fixture text '$text' (service connected=${ServiceStatus.isConnected})",
+            found,
+        )
     }
 
     private fun expectGone(text: String) {
-        assertTrue("Still present '$text'", device.wait(Until.gone(By.text(text)), TIMEOUT))
+        val gone = device.wait(Until.gone(By.text(text)), TIMEOUT)
+        assertTrue(
+            "Fixture text '$text' is still visible (service connected=${ServiceStatus.isConnected})",
+            gone,
+        )
     }
 
     private fun assertNoBlock(text: String) {
