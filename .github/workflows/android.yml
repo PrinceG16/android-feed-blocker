@@ -1,0 +1,68 @@
+name: Android checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Run lint, unit tests and build
+        run: ./gradlew --no-daemon :app:lint :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :fixture:assembleDebug
+      - name: Save CI APK
+        if: github.event.repository.private
+        uses: actions/upload-artifact@v4
+        with:
+          name: stillpoint-ci-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  instrumented:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Enable KVM for Android Emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install Android SDK and boot Android 35
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64"
+          echo no | avdmanager create avd --name stillpoint-ci --package "system-images;android-35;google_apis;x86_64" --force
+          nohup emulator -avd stillpoint-ci -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 240 adb wait-for-device
+          for attempt in {1..120}; do
+            if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]]; then
+              adb shell input keyevent 82
+              exit 0
+            fi
+            sleep 2
+          done
+          exit 1
+      - name: Install fixture and run service integration tests
+        run: |
+          ./gradlew --no-daemon :fixture:assembleDebug
+          adb install fixture/build/outputs/apk/debug/fixture-debug.apk
+          ./gradlew --no-daemon :app:connectedDebugAndroidTest
