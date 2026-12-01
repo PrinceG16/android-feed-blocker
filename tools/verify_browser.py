@@ -371,8 +371,13 @@ def verify(apk: Path | None, browser: Browser, asset_id: str | None, digest: str
     if browser == FIREFOX:
         if "Success" not in phone.command("install", "-r", str(apk), timeout=160):
             raise VerificationError("ADB did not finish installing Firefox successfully")
-    elif not phone.shell("pm", "path", browser.package).strip().startswith("package:/product/"):
-        raise VerificationError("A bundled Chrome APK was unavailable on the Android test image")
+    else:
+        packages = phone.shell("pm", "list", "packages", "-s", browser.package).splitlines()
+        installed = phone.shell("pm", "path", browser.package, required=False)
+        if f"package:{browser.package}" not in {line.strip() for line in packages}:
+            raise VerificationError("Android did not list Chrome as a system package on the Play test image")
+        if not any(line.startswith("package:") for line in installed.splitlines()):
+            raise VerificationError("Android listed system Chrome but did not expose an installed APK for the test user")
     package = phone.shell("dumpsys", "package", browser.package)
     match = re.search(r"\bversionName=([0-9]+(?:\.[0-9]+)+)\s*$", package, re.MULTILINE)
     if match is None:
