@@ -45,6 +45,7 @@ class Phone:
         self.width, self.height = map(int, dimensions[-1])
 
     def command(self, *args: str, required: bool = True, timeout: int = 25) -> str:
+        operation = " ".join(shlex.split(args[1])[:2]) if args[0] == "shell" else args[0]
         try:
             result = subprocess.run(
                 [*self.adb, *args],
@@ -56,9 +57,9 @@ class Phone:
                 check=False,
             )
         except (OSError, subprocess.TimeoutExpired) as error:
-            raise VerificationError(f"ADB {args[0]} was unavailable or timed out") from error
+            raise VerificationError(f"ADB {operation} was unavailable or timed out") from error
         if required and result.returncode:
-            raise VerificationError(f"ADB {args[0]} exited with status {result.returncode}")
+            raise VerificationError(f"ADB {operation} exited with status {result.returncode}")
         return result.stdout
 
     def shell(self, *args: str, required: bool = True) -> str:
@@ -224,14 +225,15 @@ def launch(phone: Phone) -> str:
     except VerificationError:
         pass
 
-    phone.shell("input", "keyevent", "KEYCODE_WAKEUP")
-    phone.shell("wm", "dismiss-keyguard")
-    phone.shell(
-        "am", "start", "-W", "--activity-new-task", "--activity-clear-task",
-        "-a", "android.intent.action.MAIN",
-        "-c", "android.intent.category.LAUNCHER", "-n", f"{PACKAGE}/.MainActivity",
-    )
+    phone.shell("input", "keyevent", "KEYCODE_WAKEUP", required=False)
+    phone.shell("wm", "dismiss-keyguard", required=False)
     try:
+        # Android 14's Intent CLI accepts a raw mask for NEW_TASK | CLEAR_TASK.
+        phone.shell(
+            "am", "start", "-W", "-f", "0x10008000",
+            "-a", "android.intent.action.MAIN",
+            "-c", "android.intent.category.LAUNCHER", "-n", f"{PACKAGE}/.MainActivity",
+        )
         phone.wait_ui(dashboard_visible, "the Stillpoint dashboard")
     except VerificationError as error:
         raise VerificationError(
