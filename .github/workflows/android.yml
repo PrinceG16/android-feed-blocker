@@ -17,6 +17,10 @@ on:
         description: Check logged-out YouTube playback on the Google Play Android 14 image
         type: boolean
         default: false
+      qa_snapchat:
+        description: Check access to native Snapchat Discover on a logged-out Play device
+        type: boolean
+        default: false
       qa_previous_blob:
         description: Private Git blob for the lower signed Stillpoint version
         type: string
@@ -93,7 +97,7 @@ jobs:
         if: >-
           matrix.check == 'build' && github.event.repository.private == true &&
           (github.event_name != 'workflow_dispatch' ||
-          (inputs.qa_firefox != true && inputs.qa_chrome != true && inputs.qa_youtube != true &&
+          (inputs.qa_firefox != true && inputs.qa_chrome != true && inputs.qa_youtube != true && inputs.qa_snapchat != true &&
           inputs.qa_previous_blob == '' && inputs.qa_release_blob == '' && inputs.qa_release_sha256 == ''))
         uses: actions/upload-artifact@v4
         with:
@@ -109,7 +113,7 @@ jobs:
         env:
           PLAY_IMAGE_QA: >-
             ${{ github.event_name == 'workflow_dispatch' && github.repository == 'PrinceG16/android-feed-blocker' &&
-            github.event.repository.private == true && (inputs.qa_chrome || inputs.qa_youtube) }}
+            github.event.repository.private == true && (inputs.qa_chrome || inputs.qa_youtube || inputs.qa_snapchat) }}
         run: |
           image="system-images;android-34;default;x86_64"
           device_options=()
@@ -213,7 +217,7 @@ jobs:
           echo "::error::Android 34 did not boot on the hosted runner (acceleration=$acceleration, timeout=${boot_timeout}s)."
           exit 1
       - name: Install fixture and run service integration tests
-        if: ${{ matrix.check == 'instrumented' && !inputs.qa_chrome && !inputs.qa_youtube }}
+        if: ${{ matrix.check == 'instrumented' && !inputs.qa_chrome && !inputs.qa_youtube && !inputs.qa_snapchat }}
         timeout-minutes: 8
         run: |
           ./gradlew --no-daemon :fixture:assembleDebug
@@ -347,6 +351,54 @@ jobs:
         if: ${{ !cancelled() && steps.real_app_setup.outcome == 'success' && inputs.qa_youtube }}
         timeout-minutes: 12
         run: python3 -B tools/verify_youtube.py
+
+      - name: Probe logged-out access to official Snapchat
+        if: ${{ !cancelled() && matrix.check == 'instrumented' && steps.emulator.outcome == 'success' && inputs.qa_snapchat }}
+        timeout-minutes: 6
+        shell: bash
+        run: |
+          umask 077
+          qa_dir="$(mktemp -d "$RUNNER_TEMP/stillpoint-snapchat-XXXXXX")"
+          snap_apk="$qa_dir/snapchat.apk"
+          curl --fail --location --silent --show-error --retry 2 --max-time 90 \
+            "https://www.snapchat.com/additionaldownloads/" --output "$snap_apk"
+          printf '%s  %s\n' 38422dcbec4bb4e2df2f67ee7863ee95fe1d4ecf529b63bb83c2d5ce31f7440a "$snap_apk" | sha256sum --check
+          android_tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$android_tools/apksigner" verify "$snap_apk"
+          badging="$("$android_tools/aapt" dump badging "$snap_apk")"
+          grep -Fq "package: name='com.snapchat.android' versionCode='327472' versionName='14.32.0.54'" <<< "$badging"
+          printf 'SNAPCHAT DEVICE | Android %s | API %s | ABI %s | Snapchat 14.32.0.54, code 327472\n' \
+            "$(adb shell getprop ro.build.version.release)" "$(adb shell getprop ro.build.version.sdk)" \
+            "$(adb shell getprop ro.product.cpu.abilist)"
+          timeout 125 adb install -r "$snap_apk"
+          python3 -B - <<'PYTHON'
+          import sys
+          import time
+          sys.path.insert(0, "tools")
+          from verify_phone_install import Phone, VerificationError, resumed_component
+
+          package = "com.snapchat.android"
+          phone = Phone()
+          try:
+              phone.shell("am", "start", "-a", "android.intent.action.MAIN", "-c",
+                          "android.intent.category.LAUNCHER", "-p", package)
+              deadline = time.monotonic() + 45
+              seen = False
+              while time.monotonic() < deadline:
+                  seen |= resumed_component(phone).startswith(package + "/")
+                  nodes = phone.nodes()
+                  if phone.find(nodes, ("Log In", "Sign Up", "Log in", "Sign up"), {package}) is not None:
+                      print("SNAPCHAT | Official app launched and presented a logged-out account gate. Discover and friends' Stories remain unverified.", flush=True)
+                      break
+                  if phone.find(nodes, ("Discover", "Stories", "For You"), {package}) is not None:
+                      print("SNAPCHAT | Logged-out Stories or Discover navigation appeared. Playback remains unverified.", flush=True)
+                      break
+              else:
+                  print(f"SNAPCHAT | Discover remained unavailable, native foreground observed={seen}.", flush=True)
+          except VerificationError as error:
+              print(f"SNAPCHAT | Route unverified. {error}", flush=True)
+          PYTHON
+          rm -rf "$qa_dir"
 
       - name: Verify signed APK install and update through Android
         if: >-
