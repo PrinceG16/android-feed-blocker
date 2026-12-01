@@ -22,6 +22,8 @@ BROWSER = "org.mozilla.firefox"
 VERSION = "161.0"
 APK_SHA256 = "ca722f43138d3d53617c6353d7f8ce296ef1898eed8a3c6ee227d74a7110c249"
 ADDRESS_ID = f"{BROWSER}:id/mozac_browser_toolbar_url_view"
+TIKTOK_URL = "https://www.tiktok.com/@tiktok"
+SEARCH_URL = "https://duckduckgo.com/?q=TikTok"
 ARTICLE = "Stillpoint browser QA"
 TIKTOK_LINK = "Open actual TikTok link"
 SEARCH_LINK = "Search for TikTok"
@@ -107,15 +109,16 @@ class TestPage:
         self.port = self.server.server_port
         self.article_url = f"http://127.0.0.1:{self.port}/"
         self.lookalike_host = "tiktok.com.127.0.0.1.sslip.io"
+        self.lookalike_url = f"http://{self.lookalike_host}:{self.port}/lookalike"
         self.download_url = f"http://127.0.0.1:{self.port}{self.download_path}"
 
     def html(self) -> str:
         return f"""<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>{ARTICLE}</title>
 <h1>{ARTICLE}</h1><p>This unrelated test page mentions TikTok.</p>
-<p><a id="tiktok" href="https://www.tiktok.com/@tiktok">{TIKTOK_LINK}</a></p>
-<p><a href="https://duckduckgo.com/?q=TikTok">{SEARCH_LINK}</a></p>
-<p><a href="http://{self.lookalike_host}:{self.port}/lookalike">{LOOKALIKE_LINK}</a></p>
+<p><a id="tiktok" href="{TIKTOK_URL}">{TIKTOK_LINK}</a></p>
+<p><a href="{SEARCH_URL}">{SEARCH_LINK}</a></p>
+<p><a href="{self.lookalike_url}">{LOOKALIKE_LINK}</a></p>
 <script>document.getElementById('tiktok').addEventListener('click', () =>
   navigator.sendBeacon('/tiktok-opened'));</script></html>"""
 
@@ -161,14 +164,16 @@ def host(nodes) -> str:
 
 
 def wait_browser_article(phone: Phone, page: TestPage) -> None:
-    choices = ("Skip", "Not now", "No thanks", "Continue", "Start browsing", "Finish", "Maybe later", "Close")
+    opt_out = ("Skip", "Not now", "No thanks", "No", "Maybe later", "Close", "Don't allow")
     open_url(phone, page.article_url)
     for attempt in range(8):
         time.sleep(1)
         nodes = phone.nodes()
         if phone.find(nodes, (ARTICLE,), {BROWSER}) is not None:
             return
-        button = phone.find(nodes, choices, {BROWSER, "android", "com.android.permissioncontroller"})
+        button = phone.find(nodes, opt_out, {BROWSER, "android", "com.android.permissioncontroller"})
+        if button is None:
+            button = phone.find(nodes, ("Continue", "Start browsing", "Finish"), {BROWSER})
         if button is not None:
             phone.tap(button)
         elif attempt in {2, 5}:
@@ -185,6 +190,31 @@ def tiktok_host(name: str) -> bool:
     return name == "tiktok.com" or name.endswith(".tiktok.com")
 
 
+def report_host_diagnostic(phone: Phone) -> None:
+    nodes = phone.nodes()
+    known_errors = ("Address Not Found", "Secure Connection Failed", "Unable to connect", "The connection was reset")
+    error_page = phone.find(nodes, known_errors, {BROWSER}) is not None
+    structure = []
+    for node in nodes:
+        if node.get("package") != BROWSER:
+            continue
+        resource = node.get("resource-id", "").removeprefix(f"{BROWSER}:id/")
+        if not re.fullmatch(r"[A-Za-z0-9_]*(?:toolbar|address|url)[A-Za-z0-9_]*", resource):
+            continue
+        class_name = node.get("class", "").rsplit(".", 1)[-1]
+        if not class_name.isalnum():
+            class_name = "unknown"
+        text = node.get("text", "")
+        description = node.get("content-desc", "")
+        structure.append(f"{resource}/{class_name}:focused={node.get('focused') == 'true'},"
+                         f"text={bool(text)},description={bool(description)},"
+                         f"TikTokText={'tiktok.com' in text.casefold()},"
+                         f"TikTokDescription={'tiktok.com' in description.casefold()}")
+    known_address = any(node.get("resource-id") == ADDRESS_ID for node in nodes)
+    print(f"FIREFOX STRUCTURE | {', '.join(sorted(set(structure))) or 'no candidate toolbar nodes'}; "
+          f"supported address ID present={known_address}; browser error page={error_page}.", flush=True)
+
+
 def click_tiktok(phone: Phone, page: TestPage, link) -> None:
     opens = page.tiktok_opens
     phone.tap(link)
@@ -195,16 +225,8 @@ def click_tiktok(phone: Phone, page: TestPage, link) -> None:
         raise VerificationError("The control article did not confirm activation of the actual TikTok link")
 
 
-def test_routes(phone: Phone, page: TestPage, enabled_services: str) -> None:
-    wait_browser_article(phone, page)
-    link = phone.wait_label((TIKTOK_LINK,), {BROWSER})
-    click_tiktok(phone, page, link)
-    reached = wait_host(phone, tiktok_host, "the actual TikTok hostname with Stillpoint disabled")
-    print(f"TIKTOK CONTROL | Pass. Firefox exposed {reached} with Stillpoint disabled; playback was not measured.", flush=True)
-    phone.back()
-    link = phone.wait_label((TIKTOK_LINK,), {BROWSER})
-
-    services = [entry for entry in enabled_services.split(":") if entry and entry != "null"]
+def enable_service(phone: Phone, enabled_services: str) -> None:
+    services = [entry for entry in enabled_services.split(":") if entry and entry != "null" and not entry.startswith(PACKAGE + "/")]
     secure_setting(phone, "enabled_accessibility_services", ":".join([*services, f"{PACKAGE}/{SERVICE}"]))
     secure_setting(phone, "accessibility_enabled", "1")
     deadline = time.monotonic() + 15
@@ -212,6 +234,9 @@ def test_routes(phone: Phone, page: TestPage, enabled_services: str) -> None:
         if time.monotonic() >= deadline:
             raise VerificationError("Stillpoint did not bind after ADB test setup")
         time.sleep(0.4)
+
+
+def test_tiktok_block(phone: Phone, page: TestPage, link) -> None:
 
     click_tiktok(phone, page, link)
     time.sleep(2)
@@ -228,18 +253,64 @@ def test_routes(phone: Phone, page: TestPage, enabled_services: str) -> None:
         go_back = phone.wait_label(("Go back",), {PACKAGE})
         phone.tap(go_back)
     phone.wait_label((ARTICLE,), {BROWSER})
-    print("UNRELATED ARTICLE | Pass. The active non-TikTok article containing the word TikTok remained usable.", flush=True)
 
-    phone.tap(phone.wait_label((SEARCH_LINK,), {BROWSER}))
-    search_host = wait_host(phone, lambda name: name == "duckduckgo.com" or name.endswith(".duckduckgo.com"),
-                            "the search engine hostname after submitting a TikTok query")
-    print(f"SEARCH | Pass. Firefox retained {search_host} after the TikTok query; result content was not asserted.", flush=True)
-    phone.back()
-    phone.tap(phone.wait_label((LOOKALIKE_LINK,), {BROWSER}))
-    wait_host(phone, lambda name: name == page.lookalike_host, "the lookalike hostname")
-    if not page.lookalike_opened:
-        raise VerificationError("Firefox retained the lookalike address, but the local lookalike endpoint did not load")
-    print("LOOKALIKE | Pass. The non-TikTok lookalike hostname remained open and loaded the test page.", flush=True)
+
+def test_routes(phone: Phone, page: TestPage, enabled_services: str) -> bool:
+    wait_browser_article(phone, page)
+    failed = False
+    try:
+        click_tiktok(phone, page, phone.wait_label((TIKTOK_LINK,), {BROWSER}))
+        reached = wait_host(phone, tiktok_host, "the actual TikTok hostname with Stillpoint disabled")
+    except VerificationError as error:
+        failed = True
+        print(f"TIKTOK CONTROL | Unverified. {error}", flush=True)
+        report_host_diagnostic(phone)
+    else:
+        print(f"TIKTOK CONTROL | Pass. Firefox exposed {reached} with Stillpoint disabled; playback was not measured.", flush=True)
+
+    wait_browser_article(phone, page)
+    link = phone.wait_label((TIKTOK_LINK,), {BROWSER})
+    enable_service(phone, enabled_services)
+    if not failed:
+        try:
+            test_tiktok_block(phone, page, link)
+        except VerificationError as error:
+            failed = True
+            print(f"TIKTOK BLOCK | Unverified. {error}", flush=True)
+            report_host_diagnostic(phone)
+    else:
+        print("TIKTOK BLOCK | Unverified. The control run did not expose the official hostname.", flush=True)
+
+    try:
+        wait_browser_article(phone, page)
+        phone.wait_label((TIKTOK_LINK, SEARCH_LINK, LOOKALIKE_LINK), {BROWSER})
+    except VerificationError as error:
+        failed = True
+        print(f"UNRELATED ARTICLE | Unverified. {error}", flush=True)
+    else:
+        print("UNRELATED ARTICLE | Pass. The active non-TikTok article containing the word TikTok remained usable.", flush=True)
+
+    try:
+        open_url(phone, SEARCH_URL)
+        search_host = wait_host(phone, lambda name: name == "duckduckgo.com" or name.endswith(".duckduckgo.com"),
+                                "the search engine hostname after submitting a TikTok query")
+    except VerificationError as error:
+        failed = True
+        print(f"SEARCH | Unverified. {error}", flush=True)
+    else:
+        print(f"SEARCH | Pass. Firefox retained {search_host} after the TikTok query; result content was not asserted.", flush=True)
+
+    try:
+        open_url(phone, page.lookalike_url)
+        wait_host(phone, lambda name: name == page.lookalike_host, "the lookalike hostname")
+        if not page.lookalike_opened:
+            raise VerificationError("Firefox retained the lookalike address, but the local lookalike endpoint did not load")
+    except VerificationError as error:
+        failed = True
+        print(f"LOOKALIKE | Unverified. {error}", flush=True)
+    else:
+        print("LOOKALIKE | Pass. The non-TikTok lookalike hostname remained open and loaded the test page.", flush=True)
+    return failed
 
 
 def test_download(phone: Phone, page: TestPage, expected_sha256: str) -> None:
@@ -292,7 +363,7 @@ def verify(apk: Path, asset_id: str | None, digest: str | None) -> int:
         secure_setting(phone, "accessibility_enabled", "0")
         with test_page(phone, asset_id, token) as page:
             try:
-                test_routes(phone, page, services)
+                failed = test_routes(phone, page, services)
             except VerificationError as error:
                 failed = True
                 print(f"BROWSER ROUTES | Unverified beyond reported stages. {error}", flush=True)
