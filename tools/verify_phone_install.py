@@ -24,6 +24,7 @@ INSTALLERS = {
 }
 DOWNLOADS = "content://com.android.providers.downloads.documents/root/downloads"
 RULE = "Instagram, Home feed"
+RESTRICTED = ("Restricted setting", "Restricted settings")
 LOWER_FILE = "Stillpoint-QA-0.9.0.apk"
 FINAL_FILE = "Stillpoint-1.0.0.apk"
 
@@ -222,14 +223,16 @@ def rule_switch(phone: Phone) -> ET.Element:
     return switch
 
 
-def open_service_settings(phone: Phone) -> None:
+def open_service_settings(phone: Phone) -> bool:
     phone.wait_label(("Accessibility",), SETTINGS)
     for _ in range(8):
         nodes = phone.nodes()
         item = phone.find(nodes, ("Stillpoint",), SETTINGS)
         if item is not None:
-            phone.tap(item)
-            return
+            row = phone.click_target(item, nodes)
+            target = row if row is not None else item
+            phone.tap(target)
+            return item.get("enabled") == "false" or target.get("enabled") == "false"
         submenu = phone.find(nodes, ("Installed apps", "Downloaded apps", "Installed services"), SETTINGS)
         target = phone.click_target(submenu, nodes) if submenu is not None else None
         if target is not None:
@@ -266,6 +269,43 @@ def service_bound(phone: Phone) -> bool:
     )
 
 
+def service_control(phone: Phone, nodes: list[ET.Element]) -> ET.Element | None:
+    restricted = phone.find(nodes, RESTRICTED, SETTINGS)
+    if restricted is not None:
+        return restricted
+    labeled = phone.find(nodes, ("Use Stillpoint", "Use service"), SETTINGS)
+    if labeled is not None:
+        return labeled
+    if phone.find(nodes, ("Stillpoint",), SETTINGS) is None:
+        return None
+    # The Android 14 SettingsLib main switch uses this framework ID. The
+    # preference's title can be omitted from the accessible switch bar.
+    return next(
+        (
+            node for node in nodes
+            if node.get("package") in SETTINGS
+            and node.get("resource-id") == "android:id/switch_widget"
+            and node.get("class") == "android.widget.Switch"
+        ),
+        None,
+    )
+
+
+def is_restricted_dialog(node: ET.Element) -> bool:
+    labels = (node.get("text", ""), node.get("content-desc", ""))
+    return any(label.casefold() in {"restricted setting", "restricted settings"} for label in labels)
+
+
+def wait_service_state(phone: Phone, expected: bool) -> None:
+    deadline = time.monotonic() + 25
+    while time.monotonic() < deadline:
+        if accessibility_enabled(phone) == expected and service_bound(phone) == expected:
+            return
+        time.sleep(0.5)
+    state = "enabled and bound" if expected else "disabled and unbound"
+    raise VerificationError(f"Android did not report Stillpoint {state} after the Settings action")
+
+
 def enable_accessibility(phone: Phone) -> bool:
     for _ in range(5):
         setup = phone.find(phone.nodes(), ("Set up Accessibility",), {PACKAGE})
@@ -289,24 +329,45 @@ def enable_accessibility(phone: Phone) -> bool:
     phone.tap(phone.wait_label(("Open Android settings",), {PACKAGE}))
     restricted = False
     for attempt in range(2):
-        open_service_settings(phone)
-        target = phone.wait_label(("Use Stillpoint",), SETTINGS)
-        phone.tap(target)
-        dialog = phone.wait_label(("Allow", "Restricted setting", "Restricted settings"), SETTINGS)
-        if dialog.get("text", "").casefold() == "allow":
-            phone.tap(dialog)
-            break
+        disabled_row = open_service_settings(phone)
+        try:
+            target = phone.wait_ui(
+                lambda nodes: service_control(phone, nodes),
+                "the Stillpoint switch or Android's Restricted setting dialog",
+                seconds=10 if disabled_row else 25,
+            )
+        except VerificationError:
+            if not disabled_row or attempt:
+                raise
+        else:
+            if not is_restricted_dialog(target):
+                phone.tap(target)
+                confirmation = phone.wait_label(("Allow", *RESTRICTED), SETTINGS)
+                if not is_restricted_dialog(confirmation):
+                    phone.tap(confirmation)
+                    wait_service_state(phone, expected=True)
+                    return restricted
         if attempt:
-            raise VerificationError("Android still showed Restricted setting after the App info action")
+            raise VerificationError("Android still restricted Accessibility after the App info action")
         restricted = True
         allow_restricted_settings(phone)
+    raise VerificationError("Android Accessibility was not enabled")
 
-    deadline = time.monotonic() + 25
-    while time.monotonic() < deadline:
-        if accessibility_enabled(phone) and service_bound(phone):
-            return restricted
-        time.sleep(0.5)
-    raise VerificationError("Android did not report Stillpoint enabled and bound after the Settings flow")
+
+def cycle_accessibility(phone: Phone) -> None:
+    target = phone.wait_ui(lambda nodes: service_control(phone, nodes), "the enabled Stillpoint switch")
+    if is_restricted_dialog(target):
+        raise VerificationError("Android restricted the service while checking its off and on cycle")
+    phone.tap(target)
+    phone.tap(phone.wait_label(("Stop", "Turn off"), SETTINGS))
+    wait_service_state(phone, expected=False)
+
+    target = phone.wait_ui(lambda nodes: service_control(phone, nodes), "the disabled Stillpoint switch")
+    if is_restricted_dialog(target):
+        raise VerificationError("Android restricted the service while turning it on again")
+    phone.tap(target)
+    phone.tap(phone.wait_label(("Allow",), SETTINGS))
+    wait_service_state(phone, expected=True)
 
 
 def verify(lower: Path, final: Path) -> None:
@@ -349,15 +410,33 @@ def verify(lower: Path, final: Path) -> None:
         if rule_switch(phone).get("checked") != "false":
             raise VerificationError("Instagram Home feed did not switch off")
 
-        restricted = enable_accessibility(phone)
-        print(f"ACCESSIBILITY | Pass. Disclosure shown, then enabled in Android Settings and service bound. "
-              f"Restricted-settings action used={restricted}", flush=True)
+        accessibility_error = None
+        try:
+            restricted = enable_accessibility(phone)
+        except VerificationError as error:
+            print(f"ACCESSIBILITY | Failed. {error}", flush=True)
+            accessibility_error = error
+        else:
+            print(f"ACCESSIBILITY | Pass. Disclosure shown, then enabled in Android Settings and service bound. "
+                  f"Restricted-settings action used={restricted}", flush=True)
+            try:
+                cycle_accessibility(phone)
+                print("ACCESSIBILITY CYCLE | Pass. Stopped and re-enabled in Settings. Service rebound", flush=True)
+            except VerificationError as error:
+                print(f"ACCESSIBILITY CYCLE | Failed. {error}", flush=True)
+                accessibility_error = error
 
-        install(phone, FINAL_FILE, 2)
-        launch(phone, via_installer=True)
-        if rule_switch(phone).get("checked") != "false":
-            raise VerificationError("The update did not preserve the Instagram Home feed preference")
+        try:
+            install(phone, FINAL_FILE, 2)
+            launch(phone, via_installer=True)
+            if rule_switch(phone).get("checked") != "false":
+                raise VerificationError("The update did not preserve the Instagram Home feed preference")
+        except VerificationError as error:
+            print(f"UPDATE | Failed. {error}", flush=True)
+            raise
         print("UPDATE | Pass. Android Package Installer updated code 1 to 2 and retained the rule set to off", flush=True)
+        if accessibility_error is not None:
+            raise accessibility_error
     finally:
         try:
             phone.shell("rm", "-f", lower_remote, final_remote, required=False)

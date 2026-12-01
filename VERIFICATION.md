@@ -11,11 +11,11 @@ This report tracks version 1.0.0, version code 2, application ID `com.princeg16.
 | Candidate signature and SHA-256 | `apksigner verify --verbose --print-certs`, `sha256sum`, and private release asset metadata | APK signature schemes v2 and v3 verified with RSA-3072 certificate `CN=Stillpoint Release`. Certificate SHA-256 `f7037d7d796ab52407ac6481cfa50a7dd1c4e356e741d09c8f9a6755f6c8c353`. Local and uploaded APK SHA-256 `ee653993be1f295e201281f895eb22eb4809b36e9dafb5f52c0b0ec55ca945af`. |
 | Signing continuity | Release key held in a task-only, access-restricted location outside the checkout | A temporary key was created. No durable secure key store was available in this task. In-place updates require this same signing identity. If the key is lost, future builds cannot update this install in place. |
 | Private download | Open the private delivery link from cloud Android and download the exact release APK | Pending |
-| Standard package installer | Open the APK in Android's on-device installer and accept installation | Pending |
-| First launch | Open Stillpoint and inspect onboarding and dashboard | Pending |
-| Enable Accessibility | Enable the service in Android Settings and confirm the dashboard detects the connection | Pending |
-| In-place update | Install a lower version code with the same signing key, change one rule, install build 2 over it, then verify persistence | Pending |
-| Device and regional restrictions | Record any installer, Play Protect, developer verification, or restricted-settings prompts actually shown | Pending |
+| Standard package installer | Hosted Android 14 (API 34), signed 0.9.0 (code 1), APK staged with ADB | Android Files opened the standard Package Installer and installed the lower build. The **Allow from this source** switch was required. Exact code 2 installer result pending. [Run 46523851177](https://github.com/PrinceG16/android-feed-blocker/actions/runs/46523851177) |
+| First launch | Hosted Android 14 (API 34), signed code 1 | The lower build opened and showed Accessibility off. Exact code 2 launch result pending. |
+| Enable Accessibility | Android Settings and Stillpoint dashboard connection | The first hosted installer run reached the Settings sequence and ended because its automation could not find **Use Stillpoint**. Manual Settings result pending. |
+| In-place update | Same application ID and signing certificate, code 1 to code 2 | The hosted check verified matching signing certificates and the expected version numbers. The first run stopped before changing a preference and installing the update. |
+| Device and regional restrictions | Hosted Android 14 AOSP, signed code 1 | The unknown-source allowance was used. Device developer-verification and app-specific restricted-settings outcomes are pending. |
 
 ## Build and test checks
 
