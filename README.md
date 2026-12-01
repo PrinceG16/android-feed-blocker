@@ -4,17 +4,17 @@ Stillpoint is a native Kotlin Android app that blocks distracting surfaces insid
 
 ## Install on your phone
 
-**Version 1.0.0 · build 2 · Android 8.0 or later**
+**Version 1.1.0 · build 3 · Android 8.0 or later**
 
-Sign in to GitHub on your Android phone, then download the APK. [Download Stillpoint 1.0.0](https://github.com/PrinceG16/android-feed-blocker/releases/download/v1.0.0/stillpoint-1.0.0.apk) · [Private release](https://github.com/PrinceG16/android-feed-blocker/releases/tag/v1.0.0)
+Sign in to GitHub on your Android phone, then download the APK. [Download Stillpoint 1.1.0](https://github.com/PrinceG16/android-feed-blocker/releases/download/v1.1.0/stillpoint-1.1.0.apk) · [Private release](https://github.com/PrinceG16/android-feed-blocker/releases/tag/v1.1.0)
 
-1. Open the private download link on your phone and sign in to the account that has access. Download the `stillpoint-1.0.0.apk` file. If the download is a ZIP from GitHub Actions, open it in Files, extract it, then open the APK inside.
+1. Open the private download link on your phone and sign in to the account that has access. Download the `stillpoint-1.1.0.apk` file. If the download is a ZIP from GitHub Actions, open it in Files, extract it, then open the APK inside.
 2. When the installer asks, open **Settings** and turn on **Allow from this source** for the browser or file manager that opened the APK. Return to the package installer and tap **Install**, then **Open**. Android's setting is also available under **Apps → Special app access → Install unknown apps**. [Google's installation help](https://support.google.com/pixelphone/answer/7391672)
 3. Tap **Set up Accessibility** in Stillpoint and read the access explanation, then tap **Open Android settings**. Find **Stillpoint** under installed or downloaded services, turn it on, and confirm the Android prompt.
 4. If the Accessibility switch is unavailable and Android reports a restricted setting, go to **Settings → Apps → Stillpoint → App info**. Open the three-dot menu, tap **Allow restricted settings** if offered, and confirm the device prompt. Return to Accessibility Settings and enable Stillpoint. The precise menu names vary by phone. [Google's restricted settings help](https://support.google.com/android/answer/12623953)
 5. Return to Stillpoint. Check that the service is connected and enable **Block distractions** if it is paused. Review the individual rules to choose what to block.
 
-For an update, open the newer signed APK and use **Update** in Android's installer. Keep the current installation in place so Android can preserve your preferences. In-place updates require the same application ID and signing identity, plus a newer version code. See the [signing status](VERIFICATION.md#release-and-phone-install) for this build.
+If Stillpoint 1.0.0 is installed, open the new APK and tap **Update**. Keep the current installation in place so Android can preserve your preferences. Future in-place updates require the original signing key. [APK checksum and signing details](VERIFICATION.md#version-110-upgrade)
 
 ### Android developer verification
 
@@ -34,7 +34,7 @@ Where Android enforces developer verification and the APK is unregistered, Googl
 | TikTok and TikTok Lite | Entire app, including when launched by a link | Other apps |
 | TikTok in supported browsers | The `tiktok.com` hostname and its subdomains when the active address is available | Other hosts, search queries, and pages that merely mention TikTok |
 
-The selective rules depend on accessibility signals exposed by each app. Stillpoint leaves ambiguous screens usable. App updates and layout variations can change those signals. The first frame or audio can occur before Android reports the playback screen. See the [route-by-route verification report](VERIFICATION.md#target-routes) for tested versions and observed outcomes.
+The selective rules depend on accessibility signals exposed by each app. Stillpoint leaves ambiguous screens usable. App updates and layout variations can change those signals. The first frame or audio can occur before Android reports the playback screen. See the [route-by-route verification report](VERIFICATION.md) for tested versions and observed outcomes.
 
 On Instagram Home, Stillpoint covers the feed region while keeping native navigation available when the app exposes its bounds. In a confirmed short-form player, Stillpoint attempts Back once. If playback is still present, the block screen offers a way back or out of the app.
 
@@ -44,7 +44,9 @@ The web rule recognizes eligible address controls in Chrome, Chrome Beta, Chrome
 
 ## Dashboard preview
 
-<img src="docs/stillpoint-dashboard.webp" width="360" alt="Stillpoint dashboard on Android 14 before enabling Accessibility">
+<img src="docs/stillpoint-dashboard.webp" width="360" alt="Stillpoint 1.0.0 dashboard on Android 14 before enabling Accessibility">
+
+Stillpoint 1.0.0 on Android 14 before enabling Accessibility.
 
 ## Privacy and controls
 
