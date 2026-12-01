@@ -6,9 +6,9 @@ Stillpoint is a native Kotlin Android app that blocks distracting surfaces insid
 
 **Version 1.1.0 · build 3 · Android 8.0 or later**
 
-Sign in to GitHub on your Android phone, then download the APK. [Download Stillpoint 1.1.0](https://github.com/PrinceG16/android-feed-blocker/releases/download/v1.1.0/stillpoint-1.1.0.apk) · [Private release](https://github.com/PrinceG16/android-feed-blocker/releases/tag/v1.1.0)
+The private release contains one signed APK. [Download Stillpoint 1.1.0](https://github.com/PrinceG16/android-feed-blocker/releases/download/v1.1.0/stillpoint-1.1.0.apk) · [Private release](https://github.com/PrinceG16/android-feed-blocker/releases/tag/v1.1.0)
 
-1. Open the private download link on your phone and sign in to the account that has access. Download the `stillpoint-1.1.0.apk` file. If the download is a ZIP from GitHub Actions, open it in Files, extract it, then open the APK inside.
+1. On your phone, sign in to the GitHub account that has access and download `stillpoint-1.1.0.apk`. If you separately download a test build as a ZIP from GitHub Actions, extract it in Files and open the APK inside. The Actions debug build uses a different signing key.
 2. When the installer asks, open **Settings** and turn on **Allow from this source** for the browser or file manager that opened the APK. Return to the package installer and tap **Install**, then **Open**. Android's setting is also available under **Apps → Special app access → Install unknown apps**. [Google's installation help](https://support.google.com/pixelphone/answer/7391672)
 3. Tap **Set up Accessibility** in Stillpoint and read the access explanation, then tap **Open Android settings**. Find **Stillpoint** under installed or downloaded services, turn it on, and confirm the Android prompt.
 4. If the Accessibility switch is unavailable and Android reports a restricted setting, go to **Settings → Apps → Stillpoint → App info**. Open the three-dot menu, tap **Allow restricted settings** if offered, and confirm the device prompt. Return to Accessibility Settings and enable Stillpoint. The precise menu names vary by phone. [Google's restricted settings help](https://support.google.com/android/answer/12623953)
