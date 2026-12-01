@@ -189,6 +189,19 @@ class RuleEngineTest {
         assertNull(engine.detect(ScreenSnapshot(UNKNOWN_APP, browserHostname = "tiktok.com")))
     }
 
+    @Test
+    fun firefoxComposeDisplayMayContainSearchTermsAndIsNeverReadAsAUrl() {
+        val trustedIds = engine.browserAddressBarIds(FIREFOX)
+        assertTrue("$FIREFOX:id/mozac_browser_toolbar_url_view" in trustedIds)
+
+        // Firefox 161 shares the display origin semantics between URLs and committed searches.
+        val ambiguousTags = listOf("ADDRESSBAR_URL", "ADDRESSBAR_URL_BOX", "ADDRESSBAR_SEARCH_BOX", "ADDRESSBAR_EDIT_MODE")
+        ambiguousTags.forEach { tag ->
+            assertFalse(tag, tag in trustedIds)
+            assertFalse(tag, "$FIREFOX:id/$tag" in trustedIds)
+        }
+    }
+
     private fun browserSnapshot(address: String): ScreenSnapshot =
         ScreenSnapshot(CHROME, browserHostname = engine.browserHost(CHROME, address))
 
@@ -208,6 +221,7 @@ class RuleEngineTest {
         private const val YOUTUBE = "com.google.android.youtube"
         private const val SNAPCHAT = "com.snapchat.android"
         private const val CHROME = "com.android.chrome"
+        private const val FIREFOX = "org.mozilla.firefox"
         private const val UNKNOWN_APP = "com.example.unknown"
     }
 }

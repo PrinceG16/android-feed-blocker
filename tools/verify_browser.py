@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Exercise the TikTok web rule in official Firefox on a dedicated Android emulator."""
+"""Exercise the TikTok web rule in an official browser on a dedicated Android emulator."""
 from __future__ import annotations
 
 import argparse
 from contextlib import contextmanager
+from dataclasses import dataclass
 from hashlib import file_digest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import os
@@ -18,10 +19,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from verify_phone_install import PACKAGE, SERVICE, Phone, VerificationError, service_bound
 
-BROWSER = "org.mozilla.firefox"
-VERSION = "161.0"
 APK_SHA256 = "ca722f43138d3d53617c6353d7f8ce296ef1898eed8a3c6ee227d74a7110c249"
-ADDRESS_ID = f"{BROWSER}:id/mozac_browser_toolbar_url_view"
 TIKTOK_URL = "https://www.tiktok.com/@tiktok"
 SEARCH_URL = "https://duckduckgo.com/?q=TikTok"
 ARTICLE = "Stillpoint browser QA"
@@ -30,6 +28,21 @@ SEARCH_LINK = "Search for TikTok"
 LOOKALIKE_LINK = "Open lookalike hostname"
 BLOCK = "TikTok website blocked"
 DOWNLOAD_NAME = "stillpoint-1.0.0.apk"
+
+
+@dataclass(frozen=True)
+class Browser:
+    name: str
+    package: str
+    address_view: str
+
+    @property
+    def address_id(self) -> str:
+        return f"{self.package}:id/{self.address_view}"
+
+
+FIREFOX = Browser("Firefox", "org.mozilla.firefox", "mozac_browser_toolbar_url_view")
+CHROME = Browser("Chrome", "com.android.chrome", "url_bar")
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -147,13 +160,13 @@ def secure_setting(phone: Phone, name: str, value: str) -> None:
         phone.shell("settings", "put", "secure", name, value)
 
 
-def open_url(phone: Phone, url: str) -> None:
-    phone.shell("am", "start", "-a", "android.intent.action.VIEW", "-d", url, "-p", BROWSER)
+def open_url(phone: Phone, browser: Browser, url: str) -> None:
+    phone.shell("am", "start", "-a", "android.intent.action.VIEW", "-d", url, "-p", browser.package)
 
 
-def host(nodes) -> str:
+def host(nodes, browser: Browser) -> str:
     for node in nodes:
-        if node.get("package") != BROWSER or node.get("resource-id") != ADDRESS_ID:
+        if node.get("package") != browser.package or node.get("resource-id") != browser.address_id:
             continue
         address = node.get("text", "").strip()
         try:
@@ -163,42 +176,47 @@ def host(nodes) -> str:
     return ""
 
 
-def wait_browser_article(phone: Phone, page: TestPage) -> None:
+def wait_browser_article(phone: Phone, browser: Browser, page: TestPage) -> None:
     opt_out = ("Skip", "Not now", "No thanks", "No", "Maybe later", "Close", "Don't allow")
-    open_url(phone, page.article_url)
+    continue_labels = ("Continue", "Start browsing", "Finish")
+    if browser == CHROME:
+        opt_out += ("Use without an account", "Continue without an account", "Don't sign in")
+        continue_labels += ("Accept & continue", "Accept and continue", "Got it")
+    open_url(phone, browser, page.article_url)
     for attempt in range(8):
         time.sleep(1)
         nodes = phone.nodes()
-        if phone.find(nodes, (ARTICLE,), {BROWSER}) is not None:
+        if phone.find(nodes, (ARTICLE,), {browser.package}) is not None:
             return
-        button = phone.find(nodes, opt_out, {BROWSER, "android", "com.android.permissioncontroller"})
+        button = phone.find(nodes, opt_out, {browser.package, "android", "com.android.permissioncontroller"})
         if button is None:
-            button = phone.find(nodes, ("Continue", "Start browsing", "Finish"), {BROWSER})
+            button = phone.find(nodes, continue_labels, {browser.package})
         if button is not None:
             phone.tap(button)
         elif attempt in {2, 5}:
-            open_url(phone, page.article_url)
-    raise VerificationError("Firefox onboarding could not be cleared or the loopback control article did not load")
+            open_url(phone, browser, page.article_url)
+    raise VerificationError(f"{browser.name} onboarding could not be cleared or the loopback control article did not load")
 
 
-def wait_host(phone: Phone, expected, description: str) -> str:
+def wait_host(phone: Phone, browser: Browser, expected, description: str) -> str:
     time.sleep(1.2)
-    return phone.wait_ui(lambda nodes: host(nodes) if expected(host(nodes)) else None, description, seconds=16)
+    return phone.wait_ui(lambda nodes: host(nodes, browser) if expected(host(nodes, browser)) else None,
+                         description, seconds=16)
 
 
 def tiktok_host(name: str) -> bool:
     return name == "tiktok.com" or name.endswith(".tiktok.com")
 
 
-def report_host_diagnostic(phone: Phone) -> None:
+def report_host_diagnostic(phone: Phone, browser: Browser) -> None:
     nodes = phone.nodes()
     known_errors = ("Address Not Found", "Secure Connection Failed", "Unable to connect", "The connection was reset")
-    error_page = phone.find(nodes, known_errors, {BROWSER}) is not None
+    error_page = phone.find(nodes, known_errors, {browser.package}) is not None
     structure = []
     for node in nodes:
-        if node.get("package") != BROWSER:
+        if node.get("package") != browser.package:
             continue
-        resource = node.get("resource-id", "").removeprefix(f"{BROWSER}:id/")
+        resource = node.get("resource-id", "").removeprefix(f"{browser.package}:id/")
         if not re.fullmatch(r"[A-Za-z0-9_]*(?:toolbar|address|url)[A-Za-z0-9_]*", resource):
             continue
         class_name = node.get("class", "").rsplit(".", 1)[-1]
@@ -210,8 +228,8 @@ def report_host_diagnostic(phone: Phone) -> None:
                          f"text={bool(text)},description={bool(description)},"
                          f"TikTokText={'tiktok.com' in text.casefold()},"
                          f"TikTokDescription={'tiktok.com' in description.casefold()}")
-    known_address = any(node.get("resource-id") == ADDRESS_ID for node in nodes)
-    print(f"FIREFOX STRUCTURE | {', '.join(sorted(set(structure))) or 'no candidate toolbar nodes'}; "
+    known_address = any(node.get("resource-id") == browser.address_id for node in nodes)
+    print(f"{browser.name.upper()} STRUCTURE | {', '.join(sorted(set(structure))) or 'no candidate toolbar nodes'}; "
           f"supported address ID present={known_address}; browser error page={error_page}.", flush=True)
 
 
@@ -236,14 +254,14 @@ def enable_service(phone: Phone, enabled_services: str) -> None:
         time.sleep(0.4)
 
 
-def test_tiktok_block(phone: Phone, page: TestPage, link) -> None:
+def test_tiktok_block(phone: Phone, browser: Browser, page: TestPage, link) -> None:
 
     click_tiktok(phone, page, link)
     time.sleep(2)
     def block_observed(nodes):
         if phone.find(nodes, (BLOCK,), {PACKAGE}) is not None:
             return "block overlay"
-        if phone.find(nodes, (ARTICLE,), {BROWSER}) is not None and host(nodes) == "127.0.0.1":
+        if phone.find(nodes, (ARTICLE,), {browser.package}) is not None and host(nodes, browser) == "127.0.0.1":
             return "automatic return to the control article"
         return None
 
@@ -252,38 +270,38 @@ def test_tiktok_block(phone: Phone, page: TestPage, link) -> None:
     if blocked == "block overlay":
         go_back = phone.wait_label(("Go back",), {PACKAGE})
         phone.tap(go_back)
-    phone.wait_label((ARTICLE,), {BROWSER})
+    phone.wait_label((ARTICLE,), {browser.package})
 
 
-def test_routes(phone: Phone, page: TestPage, enabled_services: str) -> bool:
-    wait_browser_article(phone, page)
+def test_routes(phone: Phone, browser: Browser, page: TestPage, enabled_services: str) -> bool:
+    wait_browser_article(phone, browser, page)
     failed = False
     try:
-        click_tiktok(phone, page, phone.wait_label((TIKTOK_LINK,), {BROWSER}))
-        reached = wait_host(phone, tiktok_host, "the actual TikTok hostname with Stillpoint disabled")
+        click_tiktok(phone, page, phone.wait_label((TIKTOK_LINK,), {browser.package}))
+        reached = wait_host(phone, browser, tiktok_host, "the actual TikTok hostname with Stillpoint disabled")
     except VerificationError as error:
         failed = True
         print(f"TIKTOK CONTROL | Unverified. {error}", flush=True)
-        report_host_diagnostic(phone)
+        report_host_diagnostic(phone, browser)
     else:
-        print(f"TIKTOK CONTROL | Pass. Firefox exposed {reached} with Stillpoint disabled; playback was not measured.", flush=True)
+        print(f"TIKTOK CONTROL | Pass. {browser.name} exposed {reached} with Stillpoint disabled; playback was not measured.", flush=True)
 
-    wait_browser_article(phone, page)
-    link = phone.wait_label((TIKTOK_LINK,), {BROWSER})
+    wait_browser_article(phone, browser, page)
+    link = phone.wait_label((TIKTOK_LINK,), {browser.package})
     enable_service(phone, enabled_services)
     if not failed:
         try:
-            test_tiktok_block(phone, page, link)
+            test_tiktok_block(phone, browser, page, link)
         except VerificationError as error:
             failed = True
             print(f"TIKTOK BLOCK | Unverified. {error}", flush=True)
-            report_host_diagnostic(phone)
+            report_host_diagnostic(phone, browser)
     else:
         print("TIKTOK BLOCK | Unverified. The control run did not expose the official hostname.", flush=True)
 
     try:
-        wait_browser_article(phone, page)
-        phone.wait_label((TIKTOK_LINK, SEARCH_LINK, LOOKALIKE_LINK), {BROWSER})
+        wait_browser_article(phone, browser, page)
+        phone.wait_label((TIKTOK_LINK, SEARCH_LINK, LOOKALIKE_LINK), {browser.package})
     except VerificationError as error:
         failed = True
         print(f"UNRELATED ARTICLE | Unverified. {error}", flush=True)
@@ -291,20 +309,20 @@ def test_routes(phone: Phone, page: TestPage, enabled_services: str) -> bool:
         print("UNRELATED ARTICLE | Pass. The active non-TikTok article containing the word TikTok remained usable.", flush=True)
 
     try:
-        open_url(phone, SEARCH_URL)
-        search_host = wait_host(phone, lambda name: name == "duckduckgo.com" or name.endswith(".duckduckgo.com"),
+        open_url(phone, browser, SEARCH_URL)
+        search_host = wait_host(phone, browser, lambda name: name == "duckduckgo.com" or name.endswith(".duckduckgo.com"),
                                 "the search engine hostname after submitting a TikTok query")
     except VerificationError as error:
         failed = True
         print(f"SEARCH | Unverified. {error}", flush=True)
     else:
-        print(f"SEARCH | Pass. Firefox retained {search_host} after the TikTok query; result content was not asserted.", flush=True)
+        print(f"SEARCH | Pass. {browser.name} retained {search_host} after the TikTok query; result content was not asserted.", flush=True)
 
     try:
-        open_url(phone, page.lookalike_url)
-        wait_host(phone, lambda name: name == page.lookalike_host, "the lookalike hostname")
+        open_url(phone, browser, page.lookalike_url)
+        wait_host(phone, browser, lambda name: name == page.lookalike_host, "the lookalike hostname")
         if not page.lookalike_opened:
-            raise VerificationError("Firefox retained the lookalike address, but the local lookalike endpoint did not load")
+            raise VerificationError(f"{browser.name} retained the lookalike address, but the local lookalike endpoint did not load")
     except VerificationError as error:
         failed = True
         print(f"LOOKALIKE | Unverified. {error}", flush=True)
@@ -313,11 +331,11 @@ def test_routes(phone: Phone, page: TestPage, enabled_services: str) -> bool:
     return failed
 
 
-def test_download(phone: Phone, page: TestPage, expected_sha256: str) -> None:
+def test_download(phone: Phone, browser: Browser, page: TestPage, expected_sha256: str) -> None:
     path = f"/sdcard/Download/{DOWNLOAD_NAME}"
     if phone.shell("ls", "-d", path, required=False).strip() == path:
         raise VerificationError("The guest download filename already exists")
-    open_url(phone, page.download_url)
+    open_url(phone, browser, page.download_url)
     deadline = time.monotonic() + 50
     accepted = False
     try:
@@ -326,35 +344,45 @@ def test_download(phone: Phone, page: TestPage, expected_sha256: str) -> None:
                 raise VerificationError(page.download_error)
             digest = phone.shell("sha256sum", path, required=False).split()
             if digest and digest[0].casefold() == expected_sha256.casefold() and page.download_sent:
-                print(f"PRIVATE DOWNLOAD | Pass. Logged-out Firefox followed the host-authenticated GitHub CDN redirect and saved a fresh APK matching SHA-256 {expected_sha256}.", flush=True)
+                print(f"PRIVATE DOWNLOAD | Pass. Logged-out {browser.name} followed the host-authenticated GitHub CDN redirect and saved a fresh APK matching SHA-256 {expected_sha256}.", flush=True)
                 return
             if not accepted:
-                button = phone.find(phone.nodes(), ("Download", "Download anyway"), {BROWSER})
+                button = phone.find(phone.nodes(), ("Download", "Download anyway", "Keep"), {browser.package})
                 if button is not None:
                     phone.tap(button)
                     accepted = True
             time.sleep(1)
-        raise VerificationError("Firefox did not save a fresh private APK with the expected SHA-256")
+        raise VerificationError(f"{browser.name} did not save a fresh private APK with the expected SHA-256")
     finally:
         phone.shell("rm", "-f", path, required=False)
 
 
-def verify(apk: Path, asset_id: str | None, digest: str | None) -> int:
+def verify(apk: Path | None, browser: Browser, asset_id: str | None, digest: str | None) -> int:
     token = os.environ.pop("GH_TOKEN", None)
-    if not apk.is_file():
-        raise VerificationError("The official Firefox APK was unavailable")
-    with apk.open("rb") as stream:
-        if file_digest(stream, "sha256").hexdigest() != APK_SHA256:
-            raise VerificationError("The official Firefox APK had an unexpected SHA-256")
+    if browser == FIREFOX:
+        if apk is None or not apk.is_file():
+            raise VerificationError("The official Firefox APK was unavailable")
+        with apk.open("rb") as stream:
+            if file_digest(stream, "sha256").hexdigest() != APK_SHA256:
+                raise VerificationError("The official Firefox APK had an unexpected SHA-256")
     phone = Phone()
-    if phone.package_state()[:2] != (2, True):
+    if phone.package_state() != (2, True):
         raise VerificationError("The debug Stillpoint version code 2 must be installed")
-    if "Success" not in phone.command("install", "-r", str(apk), timeout=160):
-        raise VerificationError("ADB did not finish installing Firefox successfully")
-    package = phone.shell("dumpsys", "package", BROWSER)
-    if not re.search(r"\bversionName=161\.0\b", package):
+    if browser == FIREFOX:
+        if "Success" not in phone.command("install", "-r", str(apk), timeout=160):
+            raise VerificationError("ADB did not finish installing Firefox successfully")
+    elif not phone.shell("pm", "path", browser.package).strip().startswith("package:/product/"):
+        raise VerificationError("A bundled Chrome APK was unavailable on the Android test image")
+    package = phone.shell("dumpsys", "package", browser.package)
+    match = re.search(r"\bversionName=([0-9]+(?:\.[0-9]+)+)\s*$", package, re.MULTILINE)
+    if match is None:
+        raise VerificationError(f"Installed {browser.name} did not report a version")
+    version = match.group(1)
+    if browser == FIREFOX and version != "161.0":
         raise VerificationError("Installed Firefox did not report version 161.0")
-    print(f"DEVICE | Android {phone.shell('getprop', 'ro.build.version.release').strip()} | API {phone.shell('getprop', 'ro.build.version.sdk').strip()} | official Firefox {VERSION} installed via ADB", flush=True)
+    source = "installed via ADB from Mozilla" if browser == FIREFOX else "bundled with Android Play image"
+    print(f"DEVICE | Android {phone.shell('getprop', 'ro.build.version.release').strip()} | "
+          f"API {phone.shell('getprop', 'ro.build.version.sdk').strip()} | {browser.name} {version} {source}", flush=True)
     services = phone.shell("settings", "get", "secure", "enabled_accessibility_services").strip()
     accessibility = phone.shell("settings", "get", "secure", "accessibility_enabled").strip()
     failed = False
@@ -363,13 +391,13 @@ def verify(apk: Path, asset_id: str | None, digest: str | None) -> int:
         secure_setting(phone, "accessibility_enabled", "0")
         with test_page(phone, asset_id, token) as page:
             try:
-                failed = test_routes(phone, page, services)
+                failed = test_routes(phone, browser, page, services)
             except VerificationError as error:
                 failed = True
                 print(f"BROWSER ROUTES | Unverified beyond reported stages. {error}", flush=True)
             if asset_id is not None and digest is not None:
                 try:
-                    test_download(phone, page, digest)
+                    test_download(phone, browser, page, digest)
                 except VerificationError as error:
                     failed = True
                     print(f"PRIVATE DOWNLOAD | Unverified. {error}", flush=True)
@@ -381,15 +409,19 @@ def verify(apk: Path, asset_id: str | None, digest: str | None) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("firefox_apk", type=Path)
+    parser.add_argument("firefox_apk", type=Path, nargs="?")
+    parser.add_argument("--preinstalled-chrome", action="store_true")
     parser.add_argument("--private-asset-id")
     parser.add_argument("--download-sha256")
     arguments = parser.parse_args()
+    if arguments.preinstalled_chrome == (arguments.firefox_apk is not None):
+        parser.error("Provide the official Firefox APK or choose --preinstalled-chrome")
     if arguments.private_asset_id or arguments.download_sha256:
         if not re.fullmatch(r"[1-9][0-9]*", arguments.private_asset_id or "") or not re.fullmatch(r"[a-fA-F0-9]{64}", arguments.download_sha256 or ""):
             parser.error("Optional private download needs a numeric release asset ID and a full APK SHA-256")
     try:
-        return verify(arguments.firefox_apk, arguments.private_asset_id, arguments.download_sha256)
+        browser = CHROME if arguments.preinstalled_chrome else FIREFOX
+        return verify(arguments.firefox_apk, browser, arguments.private_asset_id, arguments.download_sha256)
     except (VerificationError, OSError) as error:
         print(f"BROWSER QA | Unverified. {error}", flush=True)
         return 1

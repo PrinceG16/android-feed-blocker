@@ -37,7 +37,7 @@ The selective rules depend on accessibility signals exposed by each app. Stillpo
 
 On Instagram Home, Stillpoint covers the feed region while keeping native navigation available when the app exposes its bounds. In a confirmed short-form player, Stillpoint attempts Back once. If playback is still present, the block screen offers a way back or out of the app.
 
-The web rule recognizes address controls in Chrome, Chrome Beta, Chrome Dev, Chrome Canary, Brave, and Firefox. It needs a visible address for the active page. Hidden bars, in-app browsers, and other browser variants may leave a page usable.
+The web rule recognizes eligible address controls in Chrome, Chrome Beta, Chrome Dev, Chrome Canary, and Brave. It also recognizes Firefox layouts that expose the legacy, committed-address field. Firefox 161.0's newer toolbar did not provide a reliable active hostname in the test. Pages remain usable when the browser hides the address or exposes an unsupported toolbar. [Browser verification](VERIFICATION.md#blocking-behaviour)
 
 ## Dashboard preview
 
