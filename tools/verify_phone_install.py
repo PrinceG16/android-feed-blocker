@@ -415,6 +415,29 @@ def cycle_accessibility(phone: Phone) -> None:
     wait_service_state(phone, expected=True)
 
 
+def verify_clean_release(phone: Phone, release_code: int) -> None:
+    if phone.package_state() != (release_code, False):
+        raise VerificationError("The verified signed update was unavailable for the clean install check")
+    removed = phone.command("uninstall", PACKAGE)
+    if "Success" not in removed or phone.package_state()[0] is not None:
+        raise VerificationError("The signed test install could not be removed from the dedicated emulator")
+    print("CLEAN SETUP | Removed the signed test install using ADB", flush=True)
+
+    source_permission = install(phone, FINAL_FILE, release_code)
+    print(f"CLEAN INSTALLER | Pass. Android Package Installer installed code {release_code}. "
+          f"Unknown-source switch used={source_permission}", flush=True)
+    phone.tap(phone.wait_label(("Open",), INSTALLERS))
+    phone.wait_ui(dashboard_visible, "the Stillpoint dashboard")
+    phone.wait_label(("Accessibility off",), {PACKAGE})
+    if rule_switch(phone).get("checked") != "true":
+        raise VerificationError("Instagram Home feed did not return to its default on the clean install")
+    print(f"CLEAN LAUNCH | Pass. Code {release_code} opened from Package Installer with its initial settings", flush=True)
+
+    restricted = enable_accessibility(phone)
+    print(f"CLEAN ACCESSIBILITY | Pass. Code {release_code} showed its disclosure and bound after Android Settings. "
+          f"Restricted-settings action used={restricted}", flush=True)
+
+
 def verify(lower: Path, final: Path, previous_code: int, release_code: int) -> None:
     if not lower.is_file() or not final.is_file():
         raise VerificationError("Two existing APK files are required")
@@ -486,6 +509,7 @@ def verify(lower: Path, final: Path, previous_code: int, release_code: int) -> N
             raise
         print(f"UPDATE | Pass. Android Package Installer updated code {previous_code} to {release_code} "
               "and retained the rule set to off", flush=True)
+        verify_clean_release(phone, release_code)
         if accessibility_error is not None:
             raise accessibility_error
     finally:
