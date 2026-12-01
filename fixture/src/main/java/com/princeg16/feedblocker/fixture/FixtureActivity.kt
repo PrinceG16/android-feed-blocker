@@ -11,6 +11,7 @@ import android.view.Gravity
 import android.view.TextureView
 import android.view.View
 import android.view.WindowInsets
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
@@ -49,10 +50,11 @@ class FixtureActivity : Activity() {
     override fun onBackPressed() {
         when (route) {
             "instagram_reels" -> returnTo("instagram_dm")
-            "facebook_reels", "facebook_controls" -> returnTo("facebook_feed")
+            "facebook_reels", "facebook_controls", "facebook_reels_tab", "facebook_reels_tab_surface" ->
+                returnTo("facebook_feed")
             "youtube_shorts", "youtube_shorts_alt" -> returnTo("youtube_portrait")
             "snapchat_spotlight", "snapchat_spotlight_alt" -> returnTo("snapchat_story")
-            "snapchat_discover_public" -> returnTo("snapchat_discover_link")
+            "snapchat_discover_public", "snapchat_discover_modern_public" -> returnTo("snapchat_discover_link")
             "browser_tiktok" -> returnTo("browser_safe")
             "youtube_stuck" -> {
                 backCount++
@@ -137,11 +139,16 @@ class FixtureActivity : Activity() {
                 page.addView(label("Fixture Facebook feed"))
                 page.addView(label("Reels mentioned in this post"))
                 page.addView(button("Open fixture Facebook Reel") { display("facebook_reels") })
+                page.addView(button("Open fixture Facebook Reels tab") { display("facebook_reels_tab") })
             }
             "facebook_reels" -> player(page, "Fixture Facebook Reel", R.id.reels_player_container, R.id.reels_like_button)
             "facebook_missing_signal" -> player(page, "Fixture Facebook Reel mention", R.id.reels_player_container)
             "facebook_controls" -> facebookControlLayout(page, surface = true)
             "facebook_controls_no_surface" -> facebookControlLayout(page, surface = false)
+            "facebook_reels_tab" -> facebookTabPlayer(page, reelsSelected = true, surface = false, title = "Reels")
+            "facebook_reels_tab_surface" -> facebookTabPlayer(page, reelsSelected = true, surface = true)
+            "facebook_reels_tab_unselected" -> facebookTabPlayer(page, reelsSelected = false, surface = false, title = "Reels")
+            "facebook_regular_video" -> facebookTabPlayer(page, reelsSelected = false, surface = true, title = "Watch")
             "youtube_portrait" -> {
                 page.addView(label("Fixture regular portrait video"))
                 page.addView(label("Shorts mentioned in this title"))
@@ -166,12 +173,18 @@ class FixtureActivity : Activity() {
             "snapchat_discover_feed" -> snapchatDiscoverFeed(page, "For You", hasCardId = true)
             "snapchat_discover_missing_heading" -> snapchatDiscoverFeed(page, "Friends", hasCardId = true)
             "snapchat_discover_missing_card" -> snapchatDiscoverFeed(page, "Discover", hasCardId = false)
+            "snapchat_discover_virtual" -> snapchatVirtualDiscoverFeed(page, friendsHeading = false)
+            "snapchat_discover_virtual_friend" -> snapchatVirtualDiscoverFeed(page, friendsHeading = true)
             "snapchat_discover_link" -> {
                 page.addView(label("Fixture Snapchat public link"))
                 page.addView(button("Open public Discover Story") { display("snapchat_discover_public") })
+                page.addView(button("Open newer public Discover Story") { display("snapchat_discover_modern_public") })
             }
             "snapchat_discover_public" -> snapchatOperaStory(page, "Fixture public Discover Story", actionableFooter = true)
             "snapchat_discover_caption" -> snapchatOperaStory(page, "Fixture friend caption Story", actionableFooter = false)
+            "snapchat_discover_modern_public" -> snapchatModernStory(page, "Fixture newer public Story", true, true)
+            "snapchat_discover_modern_caption" -> snapchatModernStory(page, "Fixture newer friend caption Story", false, false)
+            "snapchat_discover_modern_one_action" -> snapchatModernStory(page, "Fixture friend profile Story", false, true)
             "snapchat_chat" -> page.addView(label("Fixture Snapchat conversation"))
             "snapchat_discover_card_open" -> page.addView(label("Fixture Discover card opened"))
             "tiktok_app" -> page.addView(label("Fixture TikTok app"))
@@ -250,6 +263,44 @@ class FixtureActivity : Activity() {
         page.addView(button("Open fixture Snapchat chat") { display("snapchat_chat") })
     }
 
+    private fun snapchatVirtualDiscoverFeed(page: LinearLayout, friendsHeading: Boolean) {
+        page.addView(button("Open fixture friend Story") { display("snapchat_story") })
+        val panel = FrameLayout(this)
+        val headings = FrameLayout(this).apply {
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        }
+        headings.addView(heading("For You"), FrameLayout.LayoutParams(-1, -2))
+        if (friendsHeading) {
+            headings.addView(heading("Friends"), FrameLayout.LayoutParams(-1, -2).apply {
+                topMargin = dp(56)
+            })
+        }
+        panel.addView(headings, FrameLayout.LayoutParams(-1, -1))
+
+        val cards = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        for (size in listOf("large", "small")) {
+            val card = button("Fixture virtual $size Story") {
+                display(if (friendsHeading) "snapchat_story" else "snapchat_discover_card_open")
+            }
+            card.accessibilityDelegate = object : View.AccessibilityDelegate() {
+                override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    info.viewIdResourceName = "content_discover/${size}_story_card"
+                }
+            }
+            cards.addView(card, LinearLayout.LayoutParams(-1, 0, 1f))
+        }
+        panel.addView(cards, FrameLayout.LayoutParams(-1, -1).apply {
+            topMargin = dp(if (friendsHeading) 112 else 56)
+        })
+        page.addView(panel, LinearLayout.LayoutParams(-1, 0, 1f))
+        page.addView(button("Open fixture Snapchat chat") { display("snapchat_chat") })
+    }
+
+    private fun heading(title: String): TextView = label(title).apply {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) isAccessibilityHeading = true
+    }
+
     private fun snapchatOperaStory(page: LinearLayout, title: String, actionableFooter: Boolean) {
         val viewer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -265,16 +316,32 @@ class FixtureActivity : Activity() {
         page.addView(viewer, LinearLayout.LayoutParams(-1, 0, 1f))
     }
 
+    private fun snapchatModernStory(
+        page: LinearLayout,
+        title: String,
+        addAction: Boolean,
+        profileAction: Boolean,
+    ) {
+        val viewer = FrameLayout(this).apply {
+            id = R.id.opera_viewer
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        }
+        viewer.addView(label(title), FrameLayout.LayoutParams(-1, -1))
+        val add = if (addAction) button("Add") {} else label("Add").apply { isFocusable = true }
+        viewer.addView(add, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END))
+        if (addAction && profileAction) {
+            viewer.addView(button("Share") {}, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_VERTICAL or Gravity.END))
+        }
+        val profile = if (profileAction) button("View Profile") {}
+        else label("View Profile").apply { isFocusable = true }
+        viewer.addView(profile, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        page.addView(viewer, LinearLayout.LayoutParams(-1, 0, 1f))
+    }
+
     private fun facebookControlLayout(page: LinearLayout, surface: Boolean) {
         val layout = FrameLayout(this)
         if (surface) {
-            val videoSurface = object : TextureView(this) {
-                // Model a player that exposes its surface class in Accessibility on Android 14.
-                override fun getAccessibilityClassName(): CharSequence = TextureView::class.java.name
-            }.apply {
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
-            }
-            layout.addView(videoSurface, FrameLayout.LayoutParams(-1, -1))
+            layout.addView(facebookVideoSurface(), FrameLayout.LayoutParams(-1, -1))
         }
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -285,6 +352,42 @@ class FixtureActivity : Activity() {
         }
         layout.addView(controls, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         page.addView(layout, LinearLayout.LayoutParams(-1, 0, 1f))
+    }
+
+    private fun facebookTabPlayer(page: LinearLayout, reelsSelected: Boolean, surface: Boolean, title: String? = null) {
+        val playback = FrameLayout(this)
+        if (surface) playback.addView(facebookVideoSurface(), FrameLayout.LayoutParams(-1, -1))
+        val status = label("Fixture Facebook tab video")
+        playback.addView(status, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        if (title != null) {
+            playback.addView(label(title), FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START))
+            val controls = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                for ((action, count) in listOf("Like" to "2.6K", "Comment" to "37", "Share" to "85")) {
+                    val control = button(action) { status.text = "Fixture Facebook action worked" }
+                    control.contentDescription = "$action, $count"
+                    addView(control, LinearLayout.LayoutParams(-1, -2))
+                }
+            }
+            playback.addView(controls, FrameLayout.LayoutParams(dp(76), -2, Gravity.CENTER_VERTICAL or Gravity.END))
+        }
+        page.addView(playback, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        val tabs = LinearLayout(this)
+        listOf("Home", "Reels", "Search", "Profile").forEachIndexed { index, tab ->
+            tabs.addView(button(tab) {}.apply {
+                contentDescription = "$tab, ${index + 1} of 4"
+                isSelected = tab == if (reelsSelected) "Reels" else "Home"
+            }, weightedTab())
+        }
+        page.addView(tabs)
+    }
+
+    private fun facebookVideoSurface(): TextureView = object : TextureView(this) {
+        // Model a player that exposes its surface class in Accessibility on Android 14.
+        override fun getAccessibilityClassName(): CharSequence = TextureView::class.java.name
+    }.apply {
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
     }
 
     private fun browser(page: LinearLayout, address: String, typing: Boolean = false) {
@@ -315,6 +418,8 @@ class FixtureActivity : Activity() {
         isAllCaps = false
         setOnClickListener { click() }
     }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun weightedTab() = LinearLayout.LayoutParams(0, -2, 1f)
 

@@ -149,6 +149,35 @@ class AccessibilityFixtureTest {
     }
 
     @Test
+    fun facebookReelsTabBlocksWithToolbarAndActionsWithoutAReportedVideoSurface() {
+        openFixture("facebook_feed")
+        tap("Open fixture Facebook Reels tab")
+        expect("Returned by Android Back")
+        expect("Fixture Facebook feed")
+        expectGone("Fixture Facebook tab video")
+    }
+
+    @Test
+    fun facebookReelsTabBlocksWithAReportedVideoSurfaceAndNoActionLabels() {
+        openFixture("facebook_reels_tab_surface")
+        expect("Returned by Android Back")
+        expect("Fixture Facebook feed")
+        expectGone("Fixture Facebook tab video")
+    }
+
+    @Test
+    fun facebookUnselectedReelsLayoutAndRegularVideoRemainUsable() {
+        for (route in listOf("facebook_reels_tab_unselected", "facebook_regular_video")) {
+            openFixture(route)
+            expect("Fixture Facebook tab video")
+            assertNoBlock("Facebook Reels blocked")
+            tap("Like")
+            expect("Fixture Facebook action worked")
+            assertNoBlock("Facebook Reels blocked")
+        }
+    }
+
+    @Test
     fun youtubeShortReturnsToRegularPortraitVideoAndAlternateShortIsDetected() {
         openFixture("youtube_portrait")
         expect("Fixture regular portrait video")
@@ -231,6 +260,61 @@ class AccessibilityFixtureTest {
         expect("Fixture friend caption Story")
         expect("Tap to view the full Story")
         assertNoBlock("Snapchat Discover blocked")
+    }
+
+    @Test
+    fun snapchatDiscoverMasksRawVirtualCardsBelowNestedWideHeading() {
+        setRule(BlockRule.SNAPCHAT_DISCOVER, false)
+        openFixture("snapchat_discover_virtual")
+        val cards = listOf("large", "small").map { size ->
+            val selector = By.res("content_discover/${size}_story_card")
+            assertTrue("Expected the raw $size fixture ID", device.wait(Until.hasObject(selector), TIMEOUT))
+            device.findObject(selector).visibleBounds
+        }
+
+        setRule(BlockRule.SNAPCHAT_DISCOVER, true)
+        expect("Snapchat Discover blocked")
+        cards.forEach { card ->
+            device.click(card.centerX(), card.centerY())
+            assertNoBlock("Fixture Discover card opened")
+            expect("Snapchat Discover blocked")
+        }
+        tap("Open fixture Snapchat chat")
+        expect("Fixture Snapchat conversation")
+        expectGone("Snapchat Discover blocked")
+    }
+
+    @Test
+    fun snapchatDiscoverPreservesVirtualCardsUnderCloserFriendsHeading() {
+        openFixture("snapchat_discover_virtual_friend")
+        expect("Friends")
+        expect("Fixture virtual small Story")
+        assertNoBlock("Snapchat Discover blocked")
+        tap("Fixture virtual small Story")
+        expect("Fixture friend Story")
+    }
+
+    @Test
+    fun snapchatDiscoverNewerPublisherPlayerReturnsToItsSource() {
+        openFixture("snapchat_discover_link")
+        tap("Open newer public Discover Story")
+        expect("Returned by Android Back")
+        expect("Fixture Snapchat public link")
+        expectGone("Fixture newer public Story")
+    }
+
+    @Test
+    fun snapchatDiscoverRequiresBothNewerPublisherActionsInSharedPlayer() {
+        for ((route, title) in listOf(
+            "snapchat_discover_modern_caption" to "Fixture newer friend caption Story",
+            "snapchat_discover_modern_one_action" to "Fixture friend profile Story",
+        )) {
+            openFixture(route)
+            expect(title)
+            expect("Add")
+            expect("View Profile")
+            assertNoBlock("Snapchat Discover blocked")
+        }
     }
 
     @Test

@@ -28,7 +28,10 @@ internal data class ScreenSnapshot(
     val facebookReelsComposerControlVisible: Boolean = false,
     val facebookVideoSurfaceVisible: Boolean = false,
     val facebookReelsPlaybackControlsVisible: Boolean = false,
-    val snapchatPublisherFooterVisible: Boolean = false,
+    val facebookReelsTabSelected: Boolean = false,
+    val facebookReelsToolbarAndActionsVisible: Boolean = false,
+    val facebookReelsPagerAndActionVisible: Boolean = false,
+    val snapchatPublicStoryControlsVisible: Boolean = false,
     val snapchatDiscoverFeedRegionVisible: Boolean = false,
 )
 
@@ -43,8 +46,11 @@ internal class RuleEngine {
         FACEBOOK -> BlockRule.FACEBOOK_REELS.takeIf {
             screen.matches(facebookReels) ||
                 screen.activityClassName == FACEBOOK_REELS_VIEWER ||
+                (screen.facebookReelsTabSelected && screen.facebookReelsToolbarAndActionsVisible) ||
                 (screen.facebookVideoSurfaceVisible &&
-                    (screen.facebookReelsComposerControlVisible || screen.facebookReelsPlaybackControlsVisible))
+                    (screen.facebookReelsComposerControlVisible || screen.facebookReelsPlaybackControlsVisible ||
+                        screen.facebookReelsTabSelected || screen.facebookReelsToolbarAndActionsVisible ||
+                        screen.facebookReelsPagerAndActionVisible))
         }
         YOUTUBE -> BlockRule.YOUTUBE_SHORTS.takeIf { screen.matches(youtubeShorts) }
         SNAPCHAT -> when {
@@ -71,7 +77,7 @@ internal class RuleEngine {
 
     fun isSnapchatDiscoverPlayback(screen: ScreenSnapshot): Boolean =
         screen.packageName == SNAPCHAT && screen.has(SNAPCHAT_STORY_VIEWER) &&
-            screen.snapchatPublisherFooterVisible
+            screen.snapchatPublicStoryControlsVisible
 
     fun browserHost(packageName: String, addressText: String): String? {
         if (packageName !in addressBars) return null
@@ -110,7 +116,7 @@ internal class RuleEngine {
 
     private fun isSnapchatDiscoverFeed(screen: ScreenSnapshot): Boolean =
         !screen.has(SNAPCHAT_STORY_VIEWER) && screen.snapchatDiscoverFeedRegionVisible &&
-            snapchatDiscoverFeedSurfaces.any { screen.has(it) }
+            screen.visibleResourceIds.any(snapchatDiscoverCardIds::contains)
 
     private fun isTikTokHost(host: String?): Boolean {
         val normalized = host?.let(::normalizeHost) ?: return false
@@ -135,6 +141,8 @@ internal class RuleEngine {
         private const val SNAPCHAT = "com.snapchat.android"
         const val SNAPCHAT_STORY_VIEWER = "opera_viewer"
         const val SNAPCHAT_PUBLISHER_FOOTER = "Tap to view the full Story"
+        const val SNAPCHAT_PUBLIC_PROFILE = "View Profile"
+        val snapchatPublicAddLabels = setOf("Add", "+ Add")
         private val schemePrefix = Regex("^[A-Za-z][A-Za-z0-9+.-]*://")
 
         private val tiktokPackages = setOf(
@@ -227,8 +235,15 @@ internal class RuleEngine {
             setOf("spotlight_container"),
             setOf("spotlight_player_view", "spotlight_favorite_button"),
         )
-        val snapchatDiscoverFeedSurfaces = setOf("df_large_story")
+        // Valdi publishes these literal IDs, without the Android package prefix.
+        val snapchatDiscoverCardIds = setOf(
+            "$SNAPCHAT:id/df_large_story",
+            "content_discover/large_story_card",
+            "content_discover/small_story_card",
+            "content_discover/promoted_story_card",
+        )
         val snapchatDiscoverFeedHeadings = setOf("Discover", "For You")
+        val snapchatOtherStoriesHeadings = setOf("Friends", "Following", "Subscriptions")
 
         private val selectorIds = mapOf(
             INSTAGRAM to resourceIds(
@@ -240,8 +255,8 @@ internal class RuleEngine {
             YOUTUBE to resourceIds(YOUTUBE, youtubeShorts.flatten()),
             SNAPCHAT to resourceIds(
                 SNAPCHAT,
-                snapchatSpotlight.flatten() + SNAPCHAT_STORY_VIEWER + snapchatDiscoverFeedSurfaces,
-            ),
+                snapchatSpotlight.flatten() + SNAPCHAT_STORY_VIEWER,
+            ) + snapchatDiscoverCardIds,
         )
 
         private fun resourceIds(packageName: String, names: Iterable<String>): Set<String> =

@@ -109,6 +109,22 @@ class RuleEngineTest {
     }
 
     @Test
+    fun facebookReelsTabAndLayoutRequireIndependentPlaybackEvidence() {
+        val tab = ScreenSnapshot(FACEBOOK, facebookReelsTabSelected = true)
+        val toolbar = ScreenSnapshot(FACEBOOK, facebookReelsToolbarAndActionsVisible = true)
+        val pager = ScreenSnapshot(FACEBOOK, facebookReelsPagerAndActionVisible = true)
+
+        assertNull(engine.detect(tab))
+        assertNull(engine.detect(toolbar))
+        assertNull(engine.detect(pager))
+        assertNull(engine.detect(ScreenSnapshot(FACEBOOK, facebookVideoSurfaceVisible = true)))
+        assertEquals(BlockRule.FACEBOOK_REELS, engine.detect(tab.copy(facebookVideoSurfaceVisible = true)))
+        assertEquals(BlockRule.FACEBOOK_REELS, engine.detect(tab.copy(facebookReelsToolbarAndActionsVisible = true)))
+        assertEquals(BlockRule.FACEBOOK_REELS, engine.detect(toolbar.copy(facebookVideoSurfaceVisible = true)))
+        assertEquals(BlockRule.FACEBOOK_REELS, engine.detect(pager.copy(facebookVideoSurfaceVisible = true)))
+    }
+
+    @Test
     fun snapchatStoryAndSpotlightTabAloneStayUsable() {
         assertNull(engine.detect(snapshot(SNAPCHAT, "opera_viewer", "spotlight_tab")))
         assertEquals(BlockRule.SNAPCHAT_SPOTLIGHT, engine.detect(snapshot(SNAPCHAT, "spotlight_container")))
@@ -122,9 +138,9 @@ class RuleEngineTest {
     fun snapchatDiscoverPlaybackRequiresPublisherControlInsideTheStoryViewer() {
         val viewer = snapshot(SNAPCHAT, "opera_viewer")
         assertNull(engine.detect(viewer))
-        assertNull(engine.detect(ScreenSnapshot(SNAPCHAT, snapchatPublisherFooterVisible = true)))
+        assertNull(engine.detect(ScreenSnapshot(SNAPCHAT, snapchatPublicStoryControlsVisible = true)))
 
-        val publisher = viewer.copy(snapchatPublisherFooterVisible = true)
+        val publisher = viewer.copy(snapchatPublicStoryControlsVisible = true)
         assertEquals(BlockRule.SNAPCHAT_DISCOVER, engine.detect(publisher))
         assertTrue(engine.isSnapchatDiscoverPlayback(publisher))
         assertFalse(engine.isSnapchatDiscoverPlayback(publisher.copy(packageName = UNKNOWN_APP)))
@@ -144,6 +160,13 @@ class RuleEngineTest {
         assertFalse(engine.isSnapchatDiscoverPlayback(discover))
         val friend = discover.copy(visibleResourceIds = discover.visibleResourceIds + "$SNAPCHAT:id/opera_viewer")
         assertNull(engine.detect(friend))
+
+        val valdiIds = setOf("content_discover/small_story_card", "content_discover/large_story_card")
+        val virtualCards = discover.copy(visibleResourceIds = valdiIds)
+        assertTrue(engine.selectorResourceIds(SNAPCHAT).containsAll(valdiIds))
+        assertEquals(BlockRule.SNAPCHAT_DISCOVER, engine.detect(virtualCards))
+        assertNull(engine.detect(virtualCards.copy(packageName = UNKNOWN_APP)))
+        assertNull(engine.detect(virtualCards.copy(visibleResourceIds = setOf("content_discover/unrelated"))))
     }
 
     @Test

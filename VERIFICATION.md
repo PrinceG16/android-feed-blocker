@@ -2,6 +2,17 @@
 
 Verification for Stillpoint, application ID `com.princeg16.feedblocker`.
 
+## Version 1.1.1 compatibility update
+
+The user reported two routes that still played with Stillpoint 1.1.0. The user’s Snapchat 14.33.2.0 screenshot showed a public Story with **Add** in the upper-right and **View Profile** at the bottom. The Facebook screenshot showed the dedicated Reels screen, with **Reels** in the toolbar, a selected bottom tab, a large player, and right-side controls. The Facebook version and the phone’s Android version are unknown. The screenshots establish the original failures and visible layouts. The screenshots are excluded from the repository and test artifacts.
+
+| Check | Evidence and result |
+| --- | --- |
+| Snapchat 14.33.2.0 build 329272 | Static inspection of the exact released APK. Its signature matched a certificate Snapchat lists for Android App Links. The story viewer ID is still present. Its Android Valdi code uses the raw `content_discover/large_story_card`, `content_discover/small_story_card`, and `content_discover/promoted_story_card` accessibility IDs for card views. The file SHA-256 is `afb3d317e0437697315ae31bd2cd8635180e3de167e3e52ed07525d7944f47cc`. [Version listing](https://www.apkmirror.com/apk/snap-inc/snapchat/snapchat-chat-with-friends-14-33-2-0-release/) · [Snapchat signing certificates](https://www.snapchat.com/.well-known/assetlinks.json) · [Snapchat’s accessibility bridge](https://github.com/Snapchat/Valdi/blob/main/valdi/src/java/com/snap/valdi/views/ValdiAccessibilityDelegateHierarchy.kt) |
+| Snapchat card and player rules | The public grid rule can match these virtual cards under their nearest **Discover** or **For You** heading. A nearer **Friends**, **Following**, or **Subscriptions** heading leaves the cards usable. Playback requires the shared Story viewer and either the legacy publisher footer or the actionable **Add** and **View Profile** pair in the observed positions. The updated behaviour on an authenticated Snapchat account remains unverified. |
+| Facebook Reels rule | The reported Reels tab layout informed a separate native player check. Regular Facebook feed and video surfaces remain allowed routes. The updated behaviour in live Facebook remains unverified. |
+| Build, release and Android install | Pending combined build and Android regression checks. |
+
 ## Version 1.1.0 upgrade
 
 Version 1.1.0 (code 3) adds a separate Snapchat **Discover stories** rule for public Discover. The existing Spotlight rule stays independent. Friends' Stories, chats, Snaps, and camera remain intended allowed routes. The new rule is enabled by default and existing selections retain their stored keys.

@@ -4,6 +4,10 @@
 
 The project is owned by PrinceG16 in a verified private GitHub repository. Stillpoint supports Android 8.0 and later. The package is `com.princeg16.feedblocker`. [Private repository](https://github.com/PrinceG16/android-feed-blocker)
 
+### Version 1.1.1 compatibility update
+
+At 19:57 GMT the user had provided evidence of missed public Discover playback on Snapchat 14.33.2.0 and missed playback in Facebook’s Reels tab. The matching Snapchat APK was inspected against a signing certificate published by Snapchat. Its Android Valdi module exposes raw Story card IDs. The public Story screenshot supplied the newer **Add** and **View Profile** pair, and the Facebook screenshot supplied the selected Reels tab and full-size player layout. The same private Stillpoint release signing key was confirmed available. Next action is to finish the combined regression checks and sign the update with version code 4.
+
 ### Version 1.1.0
 
 Delivered. The phone install guide and the route-by-route verification report include the remaining live-app gaps. [Install guide](README.md#install-on-your-phone) · [Verification report](VERIFICATION.md)
