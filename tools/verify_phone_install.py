@@ -200,24 +200,58 @@ def install(phone: Phone, file_name: str, version: int) -> bool:
     return allowed_source
 
 
-def launch(phone: Phone, via_installer: bool) -> None:
-    opened = False
-    if via_installer:
-        try:
-            phone.tap(phone.wait_label(("Open",), INSTALLERS, seconds=8))
-            opened = True
-        except VerificationError:
-            pass
-    if not opened:
-        phone.shell(
-            "am", "start", "-a", "android.intent.action.MAIN",
-            "-c", "android.intent.category.LAUNCHER", "-n", f"{PACKAGE}/.MainActivity",
-        )
-    phone.wait_label(("Focus controls",), {PACKAGE})
+def dashboard_visible(nodes: list[ET.Element]) -> bool:
+    return any(node.get("resource-id") == f"{PACKAGE}:id/dashboard_scroll" for node in nodes) or (
+        Phone.find(nodes, ("Focus controls", "App rules", RULE), {PACKAGE}) is not None
+    )
+
+
+def resumed_component(phone: Phone) -> str:
+    report = phone.shell("dumpsys", "activity", "activities")
+    for line in report.splitlines():
+        if "topResumedActivity" in line or "mResumedActivity" in line:
+            component = re.search(r"\bu\d+ ([A-Za-z0-9_.]+/[A-Za-z0-9_.$]+)", line)
+            if component is not None:
+                return component.group(1)
+    return "unavailable"
+
+
+def launch(phone: Phone) -> str:
+    try:
+        phone.tap(phone.wait_label(("Open",), INSTALLERS, seconds=8))
+        phone.wait_ui(dashboard_visible, "the Stillpoint dashboard", seconds=10)
+        return "Package Installer Open button"
+    except VerificationError:
+        pass
+
+    phone.shell("input", "keyevent", "KEYCODE_WAKEUP")
+    phone.shell("wm", "dismiss-keyguard")
+    phone.shell(
+        "am", "start", "-W", "--activity-new-task", "--activity-clear-task",
+        "-a", "android.intent.action.MAIN",
+        "-c", "android.intent.category.LAUNCHER", "-n", f"{PACKAGE}/.MainActivity",
+    )
+    try:
+        phone.wait_ui(dashboard_visible, "the Stillpoint dashboard")
+    except VerificationError as error:
+        raise VerificationError(
+            f"{error}. Resumed component={resumed_component(phone)}, "
+            f"installed version code={phone.package_state()[0]}"
+        ) from error
+    return "ADB launcher action"
 
 
 def rule_switch(phone: Phone) -> ET.Element:
-    switch = phone.search_down((RULE,), {PACKAGE})
+    switch = phone.find(phone.nodes(), (RULE,), {PACKAGE})
+    if switch is None:
+        for _ in range(5):
+            nodes = phone.nodes()
+            switch = phone.find(nodes, (RULE,), {PACKAGE})
+            if switch is not None or phone.find(nodes, ("Focus controls",), {PACKAGE}) is not None:
+                break
+            phone.scroll(down=False)
+    if switch is None:
+        switch = phone.search_down((RULE,), {PACKAGE})
     if switch.get("class") != "android.widget.Switch" or switch.get("checkable") != "true":
         raise VerificationError("The Instagram Home feed switch was not available")
     return switch
@@ -399,9 +433,9 @@ def verify(lower: Path, final: Path) -> None:
         source_permission = install(phone, LOWER_FILE, 1)
         print(f"INSTALLER | Pass. Files opened Android Package Installer and installed code 1. "
               f"Unknown-source switch used={source_permission}", flush=True)
-        launch(phone, via_installer=True)
+        launch_path = launch(phone)
         phone.wait_label(("Accessibility off",), {PACKAGE})
-        print("FIRST LAUNCH | Pass. Stillpoint opened with Accessibility off", flush=True)
+        print(f"FIRST LAUNCH | Pass. Stillpoint opened with Accessibility off via {launch_path}", flush=True)
 
         starting_rule = rule_switch(phone)
         if starting_rule.get("checked") != "true":
@@ -428,7 +462,9 @@ def verify(lower: Path, final: Path) -> None:
 
         try:
             install(phone, FINAL_FILE, 2)
-            launch(phone, via_installer=True)
+            print("UPDATE INSTALLER | Pass. Android Package Installer applied version code 2 over code 1", flush=True)
+            launch_path = launch(phone)
+            print(f"UPDATED LAUNCH | Pass. Stillpoint code 2 opened via {launch_path}", flush=True)
             if rule_switch(phone).get("checked") != "false":
                 raise VerificationError("The update did not preserve the Instagram Home feed preference")
         except VerificationError as error:

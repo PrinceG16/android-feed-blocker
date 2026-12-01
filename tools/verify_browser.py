@@ -35,8 +35,7 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def asset_redirect(asset_id: str) -> str:
-    token = os.environ.get("GH_TOKEN")
+def asset_redirect(asset_id: str, token: str | None) -> str:
     repo = os.environ.get("GITHUB_REPOSITORY", "")
     if not token or repo.casefold() != "princeg16/android-feed-blocker":
         raise VerificationError("Host GitHub repository credentials were unavailable")
@@ -60,7 +59,7 @@ def asset_redirect(asset_id: str) -> str:
 
 
 class TestPage:
-    def __init__(self, asset_id: str | None) -> None:
+    def __init__(self, asset_id: str | None, token: str | None = None) -> None:
         self.asset_id = asset_id
         self.tiktok_opens = 0
         self.lookalike_opened = False
@@ -73,7 +72,7 @@ class TestPage:
             def do_GET(self) -> None:
                 if self.path == page.download_path and page.asset_id is not None:
                     try:
-                        cdn_url = asset_redirect(page.asset_id)
+                        cdn_url = asset_redirect(page.asset_id, token)
                     except VerificationError as error:
                         page.download_error = str(error)
                         self.send_error(502)
@@ -122,8 +121,8 @@ class TestPage:
 
 
 @contextmanager
-def test_page(phone: Phone, asset_id: str | None):
-    page = TestPage(asset_id)
+def test_page(phone: Phone, asset_id: str | None, token: str | None):
+    page = TestPage(asset_id, token)
     port = f"tcp:{page.port}"
     thread = threading.Thread(target=page.server.serve_forever, daemon=True)
     thread.start()
@@ -131,9 +130,11 @@ def test_page(phone: Phone, asset_id: str | None):
         phone.command("reverse", port, port)
         yield page
     finally:
-        phone.command("reverse", "--remove", port, required=False)
-        page.server.shutdown()
-        page.server.server_close()
+        try:
+            phone.command("reverse", "--remove", port, required=False)
+        finally:
+            page.server.shutdown()
+            page.server.server_close()
 
 
 def secure_setting(phone: Phone, name: str, value: str) -> None:
@@ -268,6 +269,7 @@ def test_download(phone: Phone, page: TestPage, expected_sha256: str) -> None:
 
 
 def verify(apk: Path, asset_id: str | None, digest: str | None) -> int:
+    token = os.environ.pop("GH_TOKEN", None)
     if not apk.is_file():
         raise VerificationError("The official Firefox APK was unavailable")
     with apk.open("rb") as stream:
@@ -288,7 +290,7 @@ def verify(apk: Path, asset_id: str | None, digest: str | None) -> int:
     try:
         secure_setting(phone, "enabled_accessibility_services", "null")
         secure_setting(phone, "accessibility_enabled", "0")
-        with test_page(phone, asset_id) as page:
+        with test_page(phone, asset_id, token) as page:
             try:
                 test_routes(phone, page, services)
             except VerificationError as error:
