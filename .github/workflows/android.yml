@@ -204,7 +204,8 @@ jobs:
           echo "::error::Android 34 did not boot on the hosted runner (acceleration=$acceleration, timeout=${boot_timeout}s)."
           exit 1
       - name: Install fixture and run service integration tests
-        if: matrix.check == 'instrumented'
+        if: ${{ matrix.check == 'instrumented' && !inputs.qa_chrome && !inputs.qa_youtube }}
+        timeout-minutes: 8
         run: |
           ./gradlew --no-daemon :fixture:assembleDebug
           adb install fixture/build/outputs/apk/debug/fixture-debug.apk
@@ -255,7 +256,7 @@ jobs:
           github.event.repository.private == true && (inputs.qa_firefox || inputs.qa_chrome || inputs.qa_youtube) }}
         run: |
           ./gradlew --no-daemon :app:assembleDebug
-          adb install -r app/build/outputs/apk/debug/app-debug.apk
+          timeout 125 adb install -r app/build/outputs/apk/debug/app-debug.apk
 
       - name: Verify the published release asset for browser checks
         id: browser_setup
