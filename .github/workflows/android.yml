@@ -13,6 +13,10 @@ on:
         description: Use the Google Play Android 14 image for preinstalled Chrome checks
         type: boolean
         default: false
+      qa_youtube:
+        description: Check logged-out YouTube playback on the Google Play Android 14 image
+        type: boolean
+        default: false
       qa_previous_blob:
         description: Private Git blob for signed Stillpoint 0.9.0 build 1
         type: string
@@ -89,8 +93,8 @@ jobs:
         if: >-
           matrix.check == 'build' && github.event.repository.private == true &&
           (github.event_name != 'workflow_dispatch' ||
-          (inputs.qa_firefox != true && inputs.qa_chrome != true && inputs.qa_previous_blob == '' &&
-          inputs.qa_release_blob == '' && inputs.qa_release_sha256 == ''))
+          (inputs.qa_firefox != true && inputs.qa_chrome != true && inputs.qa_youtube != true &&
+          inputs.qa_previous_blob == '' && inputs.qa_release_blob == '' && inputs.qa_release_sha256 == ''))
         uses: actions/upload-artifact@v4
         with:
           name: stillpoint-ci-debug
@@ -103,14 +107,14 @@ jobs:
         if: matrix.check == 'instrumented'
         shell: bash
         env:
-          PLAY_CHROME_QA: >-
+          PLAY_IMAGE_QA: >-
             ${{ github.event_name == 'workflow_dispatch' && github.repository == 'PrinceG16/android-feed-blocker' &&
-            github.event.repository.private == true && inputs.qa_chrome }}
+            github.event.repository.private == true && (inputs.qa_chrome || inputs.qa_youtube) }}
         run: |
           image="system-images;android-34;default;x86_64"
           device_options=()
           memory=2560
-          if [[ "$PLAY_CHROME_QA" == true ]]; then
+          if [[ "$PLAY_IMAGE_QA" == true ]]; then
             image="system-images;android-34;google_apis_playstore;x86_64"
             device_options=(--device pixel_6)
             memory=3072
@@ -119,8 +123,8 @@ jobs:
           if [[ -c /dev/kvm && ( ! -r /dev/kvm || ! -w /dev/kvm ) ]]; then
             sudo chown "$(id -u):$(id -g)" /dev/kvm || true
           fi
-          if [[ "$PLAY_CHROME_QA" == true && ( ! -r /dev/kvm || ! -w /dev/kvm ) ]]; then
-            echo '::error::The Google Play Chrome check requires accessible KVM on this hosted runner.'
+          if [[ "$PLAY_IMAGE_QA" == true && ( ! -r /dev/kvm || ! -w /dev/kvm ) ]]; then
+            echo '::error::Google Play image checks require accessible KVM on this hosted runner.'
             exit 1
           fi
           sdkmanager --sdk_root="$ANDROID_HOME" "platform-tools" "emulator" "$image"
@@ -129,8 +133,8 @@ jobs:
           if [[ -r /dev/kvm && -w /dev/kvm ]] && emulator -accel-check; then
             acceleration=on
             boot_timeout=360
-          elif [[ "$PLAY_CHROME_QA" == true ]]; then
-            echo '::error::The official emulator cannot use KVM for the Google Play Chrome check.'
+          elif [[ "$PLAY_IMAGE_QA" == true ]]; then
+            echo '::error::The official emulator cannot use KVM for Google Play image checks.'
             exit 1
           else
             export ANDROID_I_WANT_MY_TCG=yes
@@ -145,6 +149,11 @@ jobs:
             "$ANDROID_USER_HOME" "$ANDROID_EMULATOR_HOME" "$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           printf 'no\n' | avdmanager create avd --name stillpoint-ci --package "$image" \
             --path "$ANDROID_AVD_HOME/stillpoint-ci.avd" --force "${device_options[@]}"
+          if [[ "$PLAY_IMAGE_QA" == true ]]; then
+            avd_config="$ANDROID_AVD_HOME/stillpoint-ci.avd/config.ini"
+            sed -i '/^disk\.dataPartition\.size=/d' "$avd_config"
+            printf 'disk.dataPartition.size=4G\n' >> "$avd_config"
+          fi
           avds="$(emulator -list-avds)"
           if ! grep -Fxq 'stillpoint-ci' <<< "$avds"; then
             echo '::error::The emulator cannot see the AVD created in ANDROID_AVD_HOME.'
@@ -214,12 +223,19 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: Prepare Stillpoint and verify the published release asset for browser checks
-        id: browser_setup
+      - name: Prepare Stillpoint for optional real-app checks
+        id: real_app_setup
         if: >-
           ${{ !cancelled() && matrix.check == 'instrumented' && steps.emulator.outcome == 'success' &&
           github.event_name == 'workflow_dispatch' && github.repository == 'PrinceG16/android-feed-blocker' &&
-          github.event.repository.private == true && (inputs.qa_firefox || inputs.qa_chrome) }}
+          github.event.repository.private == true && (inputs.qa_firefox || inputs.qa_chrome || inputs.qa_youtube) }}
+        run: |
+          ./gradlew --no-daemon :app:assembleDebug
+          adb install -r app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Verify the published release asset for browser checks
+        id: browser_setup
+        if: ${{ !cancelled() && steps.real_app_setup.outcome == 'success' && (inputs.qa_firefox || inputs.qa_chrome) }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -236,10 +252,6 @@ jobs:
           else
             echo '::warning::The published private release asset could not be verified. The guest download check is skipped.'
           fi
-          unset GH_TOKEN
-
-          ./gradlew --no-daemon :app:assembleDebug
-          adb install -r app/build/outputs/apk/debug/app-debug.apk
 
       - name: Verify TikTok hostname blocking in Firefox
         if: ${{ !cancelled() && steps.browser_setup.outcome == 'success' && inputs.qa_firefox }}
@@ -290,6 +302,11 @@ jobs:
           else
             python3 -B tools/verify_browser.py --preinstalled-chrome
           fi
+
+      - name: Verify Shorts and regular playback in preinstalled YouTube
+        if: ${{ !cancelled() && steps.real_app_setup.outcome == 'success' && inputs.qa_youtube }}
+        timeout-minutes: 12
+        run: python3 -B tools/verify_youtube.py
 
       - name: Verify signed APK install and update through Android
         if: >-
