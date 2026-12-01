@@ -13,6 +13,7 @@ from verify_phone_install import PACKAGE, Phone, VerificationError, resumed_comp
 YOUTUBE = "com.google.android.youtube"
 SHORTS = "https://www.youtube.com/shorts/XS2A6aExLaA"
 PORTRAIT = "https://www.youtube.com/watch?v=fiWUFea53KI"
+PORTRAIT_TITLE = "vertical videos on youtube with portrait display in the app"
 SHORTS_IDS = (
     {"reel_player_page_container"},
     {"reel_watch_player", "reel_like_button"},
@@ -23,6 +24,7 @@ WATCH_CONTROL_IDS = {"regular_player_overlay", "time_bar", "time_bar_view", "pla
 OPT_OUT = ("Skip", "Not now", "No thanks", "Use without an account", "Continue without an account")
 GATES = {
     "update your app": "a YouTube update is required",
+    "this version of youtube is out of date": "YouTube reported this app version is out of date",
     "update available": "a YouTube update is offered",
     "switch to youtube.com": "the app directs viewers to YouTube.com",
     "sign in to continue": "a sign-in gate was shown",
@@ -43,6 +45,7 @@ class Observation:
     player: bool = False
     playing: bool = False
     advanced: bool = False
+    matched_title: bool = False
     gate: str | None = None
     position: int | None = None
 
@@ -75,27 +78,30 @@ def open_route(phone: Phone, url: str) -> None:
     phone.shell("am", "start", "-a", "android.intent.action.VIEW", "-d", url, "-p", YOUTUBE)
 
 
-def media_state(phone: Phone) -> tuple[bool, int | None]:
+def media_state(phone: Phone) -> tuple[bool, int | None, bool]:
     report = phone.shell("dumpsys", "media_session", required=False)
     for section in re.split(r"(?m)^\s*package=", report)[1:]:
         if section.splitlines()[0].strip() != YOUTUBE:
             continue
         state = re.search(r"PlaybackState\s*\{state=(\d+).*?position=(-?\d+)", section, re.DOTALL)
         if state is not None and state.group(1) == "3":
-            return True, int(state.group(2))
-    return False, None
+            return True, int(state.group(2)), PORTRAIT_TITLE in section.casefold()
+    return False, None, False
 
 
 def observe_ui(phone: Phone, *, shorts: bool, seconds: int = 32) -> Observation:
     deadline = time.monotonic() + seconds
     result = Observation()
     skipped = False
+    media_samples = 0
     while time.monotonic() < deadline:
         foreground = current_app(phone) == YOUTUBE
         result.foreground |= foreground
         if foreground:
-            playing, position = media_state(phone)
+            playing, position, matched_title = media_state(phone)
+            result.matched_title |= matched_title
             if playing:
+                media_samples += 1
                 result.advanced |= result.position is not None and position is not None and position > result.position
                 result.position = position
             result.playing |= playing
@@ -112,9 +118,11 @@ def observe_ui(phone: Phone, *, shorts: bool, seconds: int = 32) -> Observation:
                 continue
             for attribute in ("text", "content-desc"):
                 label = node.get(attribute, "").strip().casefold()
+                if not shorts and node.get("package") == YOUTUBE and PORTRAIT_TITLE in label:
+                    result.matched_title = True
                 if label in GATES:
                     result.gate = GATES[label]
-        if result.player and result.playing:
+        if result.player and media_samples >= 2 and (shorts or result.matched_title):
             return result
         opt_out = phone.find(nodes, OPT_OUT, {YOUTUBE, "android", "com.google.android.gms"})
         if opt_out is not None and not skipped:
@@ -155,13 +163,24 @@ def observe_block(phone: Phone, *, baseline: Observation) -> bool:
     return False
 
 
-def report_route(label: str, route: Observation) -> None:
+def report_route(label: str, route: Observation, *, shorts: bool) -> None:
     if route.player:
+        identity = "" if shorts else f", expected portrait title observed={route.matched_title}"
         print(f"{label} | Native player visible. App-reported playing={route.playing}, "
-              f"position advanced in samples={route.advanced}", flush=True)
+              f"position advanced in samples={route.advanced}{identity}", flush=True)
     else:
         reason = route.gate or ("no native player evidence" if route.foreground else "YouTube did not reach foreground")
         print(f"{label} | Unverified. {reason}", flush=True)
+
+
+def check_route(phone: Phone, url: str, label: str, *, shorts: bool) -> Observation:
+    try:
+        open_route(phone, url)
+        observation = observe_ui(phone, shorts=shorts)
+    except VerificationError as error:
+        observation = Observation(gate=str(error))
+    report_route(label, observation, shorts=shorts)
+    return observation
 
 
 def verify() -> bool:
@@ -177,21 +196,21 @@ def verify() -> bool:
         secure_setting(phone, "enabled_accessibility_services", other_services)
         if not other_services:
             secure_setting(phone, "accessibility_enabled", "0")
-        open_route(phone, SHORTS)
-        baseline = observe_ui(phone, shorts=True)
-        report_route("YOUTUBE SHORTS CONTROL", baseline)
+        baseline = check_route(phone, SHORTS, "YOUTUBE SHORTS CONTROL", shorts=True)
 
         enable_service(phone, other_services)
         print("YOUTUBE SETUP | ADB enabled Stillpoint for this dedicated emulator only", flush=True)
-        open_route(phone, SHORTS)
-        blocked = observe_block(phone, baseline=baseline)
+        try:
+            open_route(phone, SHORTS)
+            blocked = observe_block(phone, baseline=baseline)
+        except VerificationError as error:
+            blocked = False
+            print(f"YOUTUBE SHORTS BLOCK | Unverified. {error}", flush=True)
 
-        open_route(phone, PORTRAIT)
-        portrait = observe_ui(phone, shorts=False)
-        report_route("YOUTUBE REGULAR PORTRAIT", portrait)
+        portrait = check_route(phone, PORTRAIT, "YOUTUBE REGULAR PORTRAIT", shorts=False)
         print("YOUTUBE EVIDENCE | Public HTTPS intents issued with ADB. "
               "Playback is reported only from native player and media session observations", flush=True)
-        return blocked and portrait.player and portrait.playing
+        return blocked and portrait.player and portrait.playing and portrait.matched_title
     finally:
         phone.shell("am", "force-stop", YOUTUBE, required=False)
         secure_setting(phone, "enabled_accessibility_services", original_services)
