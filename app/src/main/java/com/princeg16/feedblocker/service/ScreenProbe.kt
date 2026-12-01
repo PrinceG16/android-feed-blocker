@@ -308,7 +308,9 @@ internal class ScreenProbe(private val engine: RuleEngine) {
         if (bounds.isEmpty || bounds.top >= card.top || gap > viewportHeight / 2) return null
         val titleNode = (node.className?.toString() == "android.widget.TextView" && !node.isClickable) ||
             (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && node.isHeading)
-        if (titleNode && gap >= 0) {
+        // A heading row can extend a little below the start of its first card.
+        // Use its center so it still separates sections while the cards scroll.
+        if (titleNode && bounds.centerY() < card.top && bounds.height() <= viewportHeight / 6) {
             val text = node.text?.toString()?.trim()
             val description = node.contentDescription?.toString()?.trim()
             if (text in RuleEngine.snapchatOtherStoriesHeadings || description in RuleEngine.snapchatOtherStoriesHeadings) {
