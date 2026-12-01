@@ -217,7 +217,9 @@ jobs:
           echo "::error::Android 34 did not boot on the hosted runner (acceleration=$acceleration, timeout=${boot_timeout}s)."
           exit 1
       - name: Install fixture and run service integration tests
-        if: ${{ matrix.check == 'instrumented' && !inputs.qa_firefox && !inputs.qa_chrome && !inputs.qa_youtube && !inputs.qa_snapchat }}
+        if: >-
+          ${{ matrix.check == 'instrumented' && !inputs.qa_firefox && !inputs.qa_chrome && !inputs.qa_youtube &&
+          !inputs.qa_snapchat && !inputs.qa_previous_blob && !inputs.qa_release_blob && !inputs.qa_release_sha256 }}
         timeout-minutes: 8
         run: |
           ./gradlew --no-daemon :fixture:assembleDebug
@@ -469,7 +471,7 @@ jobs:
           }
           previous_code="$(apk_version_code "$previous_apk")"
           release_code="$(apk_version_code "$release_apk")"
-          if [[ ! "$previous_code" =~ ^[1-9][0-9]*$ || ! "$release_code" =~ ^[1-9][0-9]*$ ]] || +             (( release_code <= previous_code )); then
+          if [[ ! "$previous_code" =~ ^[1-9][0-9]*$ || ! "$release_code" =~ ^[1-9][0-9]*$ ]] || (( release_code <= previous_code )); then
             echo '::error::Expected two Stillpoint APKs with increasing version codes.'
             exit 1
           fi
