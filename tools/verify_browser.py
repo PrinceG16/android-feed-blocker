@@ -17,7 +17,7 @@ from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from verify_phone_install import PACKAGE, SERVICE, Phone, VerificationError, service_bound
+from verify_phone_install import PACKAGE, SERVICE, Phone, VerificationError, service_bound, stillpoint_overlay_visible
 
 APK_SHA256 = "ca722f43138d3d53617c6353d7f8ce296ef1898eed8a3c6ee227d74a7110c249"
 TIKTOK_URL = "https://www.tiktok.com/@tiktok"
@@ -26,7 +26,6 @@ ARTICLE = "Stillpoint browser QA"
 TIKTOK_LINK = "Open actual TikTok link"
 SEARCH_LINK = "Search for TikTok"
 LOOKALIKE_LINK = "Open lookalike hostname"
-BLOCK = "TikTok website blocked"
 DOWNLOAD_NAME = "stillpoint-1.0.0.apk"
 
 
@@ -77,6 +76,7 @@ class TestPage:
     def __init__(self, asset_id: str | None, token: str | None = None) -> None:
         self.asset_id = asset_id
         self.tiktok_opens = 0
+        self.article_views = 0
         self.lookalike_opened = False
         self.download_sent = False
         self.download_path = f"/download/{token_urlsafe(18)}"
@@ -111,6 +111,8 @@ class TestPage:
             def do_POST(self) -> None:
                 if self.path == "/tiktok-opened":
                     page.tiktok_opens += 1
+                if self.path == "/article-shown":
+                    page.article_views += 1
                 self.send_response(204)
                 self.end_headers()
 
@@ -133,7 +135,8 @@ class TestPage:
 <p><a href="{SEARCH_URL}">{SEARCH_LINK}</a></p>
 <p><a href="{self.lookalike_url}">{LOOKALIKE_LINK}</a></p>
 <script>document.getElementById('tiktok').addEventListener('click', () =>
-  navigator.sendBeacon('/tiktok-opened'));</script></html>"""
+  navigator.sendBeacon('/tiktok-opened'));
+window.addEventListener('pageshow', () => navigator.sendBeacon('/article-shown'));</script></html>"""
 
 
 @contextmanager
@@ -258,6 +261,10 @@ def enable_service(phone: Phone, enabled_services: str) -> None:
     services = [entry for entry in enabled_services.split(":") if entry and entry != "null" and not entry.startswith(PACKAGE + "/")]
     secure_setting(phone, "enabled_accessibility_services", ":".join([*services, f"{PACKAGE}/{SERVICE}"]))
     secure_setting(phone, "accessibility_enabled", "1")
+    wait_for_service(phone)
+
+
+def wait_for_service(phone: Phone) -> None:
     deadline = time.monotonic() + 15
     while not service_bound(phone):
         if time.monotonic() >= deadline:
@@ -265,35 +272,32 @@ def enable_service(phone: Phone, enabled_services: str) -> None:
         time.sleep(0.4)
 
 
-def wait_tiktok_block(phone: Phone, browser: Browser, context: str, description: str) -> None:
-    observed_tiktok = False
+def wait_tiktok_block(phone: Phone, browser: Browser, page: TestPage, article_views: int,
+                      context: str, description: str, *, already_on_tiktok: bool = False) -> None:
+    # Android's shell UIAutomator dump temporarily suppresses other Accessibility
+    # services. Observe the window manager and page callbacks before taking a dump.
+    deadline = time.monotonic() + 12
+    saw_overlay = False
+    while time.monotonic() < deadline and page.article_views == article_views:
+        saw_overlay = saw_overlay or stillpoint_overlay_visible(phone)
+        time.sleep(0.2)
 
-    def block_observed(nodes):
-        nonlocal observed_tiktok
-        address_host = host(nodes, browser)
-        observed_tiktok = observed_tiktok or tiktok_host(address_host)
-        if phone.find(nodes, (BLOCK,), {PACKAGE}) is not None:
-            return "block overlay"
-        if address_host == "127.0.0.1" and phone.find(nodes, (ARTICLE,), {browser.package}) is not None:
-            return "automatic return to the control article"
-        return None
+    nodes = phone.nodes()
+    address_host = host(nodes, browser)
+    article_visible = address_host == "127.0.0.1" and phone.find(nodes, (ARTICLE,), {browser.package}) is not None
+    if article_visible and (already_on_tiktok or page.article_views > article_views):
+        blocked = "automatic return to the control article"
+    elif saw_overlay:
+        blocked = "a Stillpoint Accessibility overlay"
+    else:
+        raise VerificationError(f"No Stillpoint overlay or confirmed return; TikTok hostname at end: {tiktok_host(address_host)}, "
+                                f"control article visible: {article_visible}, page shown again: {page.article_views > article_views}")
 
-    try:
-        blocked = phone.wait_ui(block_observed, "a Stillpoint block or a return from TikTok", seconds=16)
-    except VerificationError as error:
-        raise VerificationError(f"{error}; active TikTok hostname seen during the observation: {observed_tiktok}") from None
+    if not article_visible:
+        phone.shell("input", "keyevent", "KEYCODE_BACK")
+        phone.wait_label((ARTICLE,), {browser.package})
+        blocked += " followed by a successful manual Back"
     print(f"{context} | Pass. {description} triggered {blocked} with Stillpoint enabled.", flush=True)
-    if blocked == "block overlay":
-        def overlay_or_article(nodes):
-            back = phone.find(nodes, ("Go back",), {PACKAGE})
-            if back is not None:
-                return back
-            return phone.find(nodes, (ARTICLE,), {browser.package})
-
-        destination = phone.wait_ui(overlay_or_article, "the Go back action or the control article")
-        if destination.get("package") == PACKAGE:
-            phone.tap(destination)
-    phone.wait_label((ARTICLE,), {browser.package})
 
 
 def test_routes(phone: Phone, browser: Browser, page: TestPage, enabled_services: str) -> bool:
@@ -311,10 +315,12 @@ def test_routes(phone: Phone, browser: Browser, page: TestPage, enabled_services
         control_reached = True
         print(f"TIKTOK CONTROL | Pass. {browser.name} exposed {reached} with Stillpoint disabled; playback was not measured.", flush=True)
 
+    article_views = page.article_views
     enable_service(phone, enabled_services)
     if control_reached:
         try:
-            wait_tiktok_block(phone, browser, "TIKTOK WARM BLOCK", "Enabling Stillpoint on the open TikTok page")
+            wait_tiktok_block(phone, browser, page, article_views, "TIKTOK WARM BLOCK",
+                              "Enabling Stillpoint on the open TikTok page", already_on_tiktok=True)
         except VerificationError as error:
             failed = True
             print(f"TIKTOK WARM BLOCK | Unverified. {error}", flush=True)
@@ -324,9 +330,10 @@ def test_routes(phone: Phone, browser: Browser, page: TestPage, enabled_services
     link = phone.wait_label((TIKTOK_LINK,), {browser.package})
     if control_reached:
         try:
+            wait_for_service(phone)
+            article_views = page.article_views
             click_tiktok(phone, page, link)
-            time.sleep(2)
-            wait_tiktok_block(phone, browser, "TIKTOK BLOCK", "The actual public link")
+            wait_tiktok_block(phone, browser, page, article_views, "TIKTOK BLOCK", "The actual public link")
         except VerificationError as error:
             failed = True
             print(f"TIKTOK BLOCK | Unverified. {error}", flush=True)

@@ -305,6 +305,15 @@ def service_bound(phone: Phone) -> bool:
     )
 
 
+def stillpoint_overlay_visible(phone: Phone) -> bool:
+    # A window dump does not open an Automation session that suppresses Stillpoint.
+    windows = phone.shell("dumpsys", "window", "windows", required=False)
+    return any(
+        "ty=ACCESSIBILITY_OVERLAY" in entry and f"package={PACKAGE}" in entry
+        for entry in re.split(r"(?m)^\s*Window #\d+ ", windows)[1:]
+    )
+
+
 def service_control(phone: Phone, nodes: list[ET.Element]) -> ET.Element | None:
     restricted = phone.find(nodes, RESTRICTED, SETTINGS)
     if restricted is not None:

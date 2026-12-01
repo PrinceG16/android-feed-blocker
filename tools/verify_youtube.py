@@ -8,7 +8,7 @@ import sys
 import time
 
 from verify_browser import enable_service, secure_setting
-from verify_phone_install import PACKAGE, Phone, VerificationError, resumed_component
+from verify_phone_install import PACKAGE, Phone, VerificationError, resumed_component, stillpoint_overlay_visible
 
 YOUTUBE = "com.google.android.youtube"
 SHORTS = "https://www.youtube.com/shorts/XS2A6aExLaA"
@@ -146,12 +146,7 @@ def observe_block(phone: Phone, *, baseline: Observation) -> bool:
         foreground = current_app(phone)
         seen_youtube |= foreground == YOUTUBE
         playing |= foreground == YOUTUBE and media_state(phone)[0]
-        # Dumpsys does not attach a UI Automator connection that suppresses Stillpoint.
-        windows = phone.shell("dumpsys", "window", "windows", required=False)
-        overlay = any(
-            "ty=ACCESSIBILITY_OVERLAY" in entry and f"package={PACKAGE}" in entry
-            for entry in re.split(r"(?m)^\s*Window #\d+ ", windows)[1:]
-        )
+        overlay = stillpoint_overlay_visible(phone)
         if overlay or (seen_youtube and foreground not in {YOUTUBE, "unavailable"} and foreground):
             proof = "Stillpoint accessibility overlay" if overlay else "automatic return from YouTube"
             print(f"YOUTUBE SHORTS BLOCK | Pass. Observed {proof}. "
