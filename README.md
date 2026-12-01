@@ -6,7 +6,7 @@ Stillpoint is a native Kotlin Android app that blocks distracting surfaces insid
 
 **Version 1.0.0 · build 2 · Android 8.0 or later**
 
-Use the private download identified in the [verification report](VERIFICATION.md#release-and-phone-install). You can complete installation directly on your Android phone.
+Sign in to GitHub on your Android phone, then download the APK. [Download Stillpoint 1.0.0](https://github.com/PrinceG16/android-feed-blocker/releases/download/v1.0.0/stillpoint-1.0.0.apk) · [Private release](https://github.com/PrinceG16/android-feed-blocker/releases/tag/v1.0.0)
 
 1. Open the private download link on your phone and sign in to the account that has access. Download the `stillpoint-1.0.0.apk` file. If the download is a ZIP from GitHub Actions, open it in Files, extract it, then open the APK inside.
 2. When the installer asks, open **Settings** and turn on **Allow from this source** for the browser or file manager that opened the APK. Return to the package installer and tap **Install**, then **Open**. Android's setting is also available under **Apps → Special app access → Install unknown apps**. [Google's installation help](https://support.google.com/pixelphone/answer/7391672)
