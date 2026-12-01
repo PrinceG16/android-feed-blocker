@@ -1,0 +1,326 @@
+#!/usr/bin/env python3
+"""Exercise the TikTok web rule in official Firefox on a dedicated Android emulator."""
+from __future__ import annotations
+
+import argparse
+from contextlib import contextmanager
+from hashlib import file_digest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import os
+from pathlib import Path
+import re
+from secrets import token_urlsafe
+import threading
+import time
+from urllib.error import HTTPError
+from urllib.parse import urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+from verify_phone_install import PACKAGE, SERVICE, Phone, VerificationError, service_bound
+
+BROWSER = "org.mozilla.firefox"
+VERSION = "161.0"
+APK_SHA256 = "ca722f43138d3d53617c6353d7f8ce296ef1898eed8a3c6ee227d74a7110c249"
+ADDRESS_ID = f"{BROWSER}:id/mozac_browser_toolbar_url_view"
+ARTICLE = "Stillpoint browser QA"
+TIKTOK_LINK = "Open actual TikTok link"
+SEARCH_LINK = "Search for TikTok"
+LOOKALIKE_LINK = "Open lookalike hostname"
+BLOCK = "TikTok website blocked"
+DOWNLOAD_NAME = "stillpoint-1.0.0.apk"
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def asset_redirect(asset_id: str) -> str:
+    token = os.environ.get("GH_TOKEN")
+    repo = os.environ.get("GITHUB_REPOSITORY", "")
+    if not token or repo.casefold() != "princeg16/android-feed-blocker":
+        raise VerificationError("Host GitHub repository credentials were unavailable")
+    req = Request(f"https://api.github.com/repos/{repo}/releases/assets/{asset_id}", headers={
+        "Authorization": f"Bearer {token}", "Accept": "application/octet-stream",
+        "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "Stillpoint Android QA",
+    })
+    try:
+        with build_opener(NoRedirect()).open(req, timeout=20) as response:
+            raise VerificationError(f"GitHub asset API returned HTTP {response.status} without a redirect")
+    except HTTPError as error:
+        location = error.headers.get("Location", "")
+        target = urlsplit(location)
+        if error.code == 302 and target.scheme == "https" and target.hostname in {
+            "release-assets.githubusercontent.com", "objects.githubusercontent.com",
+        }:
+            return location
+        raise VerificationError(f"GitHub asset API returned HTTP {error.code} without a usable CDN redirect") from None
+    except OSError:
+        raise VerificationError("GitHub asset API was unreachable from the runner") from None
+
+
+class TestPage:
+    def __init__(self, asset_id: str | None) -> None:
+        self.asset_id = asset_id
+        self.tiktok_opens = 0
+        self.lookalike_opened = False
+        self.download_sent = False
+        self.download_path = f"/download/{token_urlsafe(18)}"
+        self.download_error: str | None = None
+        page = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                if self.path == page.download_path and page.asset_id is not None:
+                    try:
+                        cdn_url = asset_redirect(page.asset_id)
+                    except VerificationError as error:
+                        page.download_error = str(error)
+                        self.send_error(502)
+                        return
+                    self.send_response(302)
+                    self.send_header("Location", cdn_url)
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    page.download_sent = True
+                    return
+                if self.path.startswith("/lookalike"):
+                    page.lookalike_opened = True
+                body = page.html().encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Referrer-Policy", "no-referrer")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_POST(self) -> None:
+                if self.path == "/tiktok-opened":
+                    page.tiktok_opens += 1
+                self.send_response(204)
+                self.end_headers()
+
+            def log_message(self, *_args) -> None:
+                # Suppress HTTP logs, including the private download path.
+                pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.port = self.server.server_port
+        self.article_url = f"http://127.0.0.1:{self.port}/"
+        self.lookalike_host = "tiktok.com.127.0.0.1.sslip.io"
+        self.download_url = f"http://127.0.0.1:{self.port}{self.download_path}"
+
+    def html(self) -> str:
+        return f"""<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>{ARTICLE}</title>
+<h1>{ARTICLE}</h1><p>This unrelated test page mentions TikTok.</p>
+<p><a id="tiktok" href="https://www.tiktok.com/@tiktok">{TIKTOK_LINK}</a></p>
+<p><a href="https://duckduckgo.com/?q=TikTok">{SEARCH_LINK}</a></p>
+<p><a href="http://{self.lookalike_host}:{self.port}/lookalike">{LOOKALIKE_LINK}</a></p>
+<script>document.getElementById('tiktok').addEventListener('click', () =>
+  navigator.sendBeacon('/tiktok-opened'));</script></html>"""
+
+
+@contextmanager
+def test_page(phone: Phone, asset_id: str | None):
+    page = TestPage(asset_id)
+    port = f"tcp:{page.port}"
+    thread = threading.Thread(target=page.server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        phone.command("reverse", port, port)
+        yield page
+    finally:
+        phone.command("reverse", "--remove", port, required=False)
+        page.server.shutdown()
+        page.server.server_close()
+
+
+def secure_setting(phone: Phone, name: str, value: str) -> None:
+    if value in {"null", ""}:
+        phone.shell("settings", "delete", "secure", name)
+    else:
+        phone.shell("settings", "put", "secure", name, value)
+
+
+def open_url(phone: Phone, url: str) -> None:
+    phone.shell("am", "start", "-a", "android.intent.action.VIEW", "-d", url, "-p", BROWSER)
+
+
+def host(nodes) -> str:
+    for node in nodes:
+        if node.get("package") != BROWSER or node.get("resource-id") != ADDRESS_ID:
+            continue
+        address = node.get("text", "").strip()
+        try:
+            return (urlsplit(address if "://" in address else f"https://{address}").hostname or "").lower()
+        except ValueError:
+            return ""
+    return ""
+
+
+def wait_browser_article(phone: Phone, page: TestPage) -> None:
+    choices = ("Skip", "Not now", "No thanks", "Continue", "Start browsing", "Finish", "Maybe later", "Close")
+    open_url(phone, page.article_url)
+    for attempt in range(8):
+        time.sleep(1)
+        nodes = phone.nodes()
+        if phone.find(nodes, (ARTICLE,), {BROWSER}) is not None:
+            return
+        button = phone.find(nodes, choices, {BROWSER, "android", "com.android.permissioncontroller"})
+        if button is not None:
+            phone.tap(button)
+        elif attempt in {2, 5}:
+            open_url(phone, page.article_url)
+    raise VerificationError("Firefox onboarding could not be cleared or the loopback control article did not load")
+
+
+def wait_host(phone: Phone, expected, description: str) -> str:
+    time.sleep(1.2)
+    return phone.wait_ui(lambda nodes: host(nodes) if expected(host(nodes)) else None, description, seconds=16)
+
+
+def tiktok_host(name: str) -> bool:
+    return name == "tiktok.com" or name.endswith(".tiktok.com")
+
+
+def click_tiktok(phone: Phone, page: TestPage, link) -> None:
+    opens = page.tiktok_opens
+    phone.tap(link)
+    deadline = time.monotonic() + 8
+    while page.tiktok_opens == opens and time.monotonic() < deadline:
+        time.sleep(0.1)
+    if page.tiktok_opens == opens:
+        raise VerificationError("The control article did not confirm activation of the actual TikTok link")
+
+
+def test_routes(phone: Phone, page: TestPage, enabled_services: str) -> None:
+    wait_browser_article(phone, page)
+    link = phone.wait_label((TIKTOK_LINK,), {BROWSER})
+    click_tiktok(phone, page, link)
+    reached = wait_host(phone, tiktok_host, "the actual TikTok hostname with Stillpoint disabled")
+    print(f"TIKTOK CONTROL | Pass. Firefox exposed {reached} with Stillpoint disabled; playback was not measured.", flush=True)
+    phone.back()
+    link = phone.wait_label((TIKTOK_LINK,), {BROWSER})
+
+    services = [entry for entry in enabled_services.split(":") if entry and entry != "null"]
+    secure_setting(phone, "enabled_accessibility_services", ":".join([*services, f"{PACKAGE}/{SERVICE}"]))
+    secure_setting(phone, "accessibility_enabled", "1")
+    deadline = time.monotonic() + 15
+    while not service_bound(phone):
+        if time.monotonic() >= deadline:
+            raise VerificationError("Stillpoint did not bind after ADB test setup")
+        time.sleep(0.4)
+
+    click_tiktok(phone, page, link)
+    time.sleep(2)
+    def block_observed(nodes):
+        if phone.find(nodes, (BLOCK,), {PACKAGE}) is not None:
+            return "block overlay"
+        if phone.find(nodes, (ARTICLE,), {BROWSER}) is not None and host(nodes) == "127.0.0.1":
+            return "automatic return to the control article"
+        return None
+
+    blocked = phone.wait_ui(block_observed, "a Stillpoint block or a return from TikTok", seconds=16)
+    print(f"TIKTOK BLOCK | Pass. Actual public link triggered {blocked} with Stillpoint enabled.", flush=True)
+    if blocked == "block overlay":
+        go_back = phone.wait_label(("Go back",), {PACKAGE})
+        phone.tap(go_back)
+    phone.wait_label((ARTICLE,), {BROWSER})
+    print("UNRELATED ARTICLE | Pass. The active non-TikTok article containing the word TikTok remained usable.", flush=True)
+
+    phone.tap(phone.wait_label((SEARCH_LINK,), {BROWSER}))
+    search_host = wait_host(phone, lambda name: name == "duckduckgo.com" or name.endswith(".duckduckgo.com"),
+                            "the search engine hostname after submitting a TikTok query")
+    print(f"SEARCH | Pass. Firefox retained {search_host} after the TikTok query; result content was not asserted.", flush=True)
+    phone.back()
+    phone.tap(phone.wait_label((LOOKALIKE_LINK,), {BROWSER}))
+    wait_host(phone, lambda name: name == page.lookalike_host, "the lookalike hostname")
+    if not page.lookalike_opened:
+        raise VerificationError("Firefox retained the lookalike address, but the local lookalike endpoint did not load")
+    print("LOOKALIKE | Pass. The non-TikTok lookalike hostname remained open and loaded the test page.", flush=True)
+
+
+def test_download(phone: Phone, page: TestPage, expected_sha256: str) -> None:
+    path = f"/sdcard/Download/{DOWNLOAD_NAME}"
+    if phone.shell("ls", "-d", path, required=False).strip() == path:
+        raise VerificationError("The guest download filename already exists")
+    open_url(phone, page.download_url)
+    deadline = time.monotonic() + 50
+    accepted = False
+    try:
+        while time.monotonic() < deadline:
+            if page.download_error:
+                raise VerificationError(page.download_error)
+            digest = phone.shell("sha256sum", path, required=False).split()
+            if digest and digest[0].casefold() == expected_sha256.casefold() and page.download_sent:
+                print(f"PRIVATE DOWNLOAD | Pass. Logged-out Firefox followed the host-authenticated GitHub CDN redirect and saved a fresh APK matching SHA-256 {expected_sha256}.", flush=True)
+                return
+            if not accepted:
+                button = phone.find(phone.nodes(), ("Download", "Download anyway"), {BROWSER})
+                if button is not None:
+                    phone.tap(button)
+                    accepted = True
+            time.sleep(1)
+        raise VerificationError("Firefox did not save a fresh private APK with the expected SHA-256")
+    finally:
+        phone.shell("rm", "-f", path, required=False)
+
+
+def verify(apk: Path, asset_id: str | None, digest: str | None) -> int:
+    if not apk.is_file():
+        raise VerificationError("The official Firefox APK was unavailable")
+    with apk.open("rb") as stream:
+        if file_digest(stream, "sha256").hexdigest() != APK_SHA256:
+            raise VerificationError("The official Firefox APK had an unexpected SHA-256")
+    phone = Phone()
+    if phone.package_state()[:2] != (2, True):
+        raise VerificationError("The debug Stillpoint version code 2 must be installed")
+    if "Success" not in phone.command("install", "-r", str(apk), timeout=160):
+        raise VerificationError("ADB did not finish installing Firefox successfully")
+    package = phone.shell("dumpsys", "package", BROWSER)
+    if not re.search(r"\bversionName=161\.0\b", package):
+        raise VerificationError("Installed Firefox did not report version 161.0")
+    print(f"DEVICE | Android {phone.shell('getprop', 'ro.build.version.release').strip()} | API {phone.shell('getprop', 'ro.build.version.sdk').strip()} | official Firefox {VERSION} installed via ADB", flush=True)
+    services = phone.shell("settings", "get", "secure", "enabled_accessibility_services").strip()
+    accessibility = phone.shell("settings", "get", "secure", "accessibility_enabled").strip()
+    failed = False
+    try:
+        secure_setting(phone, "enabled_accessibility_services", "null")
+        secure_setting(phone, "accessibility_enabled", "0")
+        with test_page(phone, asset_id) as page:
+            try:
+                test_routes(phone, page, services)
+            except VerificationError as error:
+                failed = True
+                print(f"BROWSER ROUTES | Unverified beyond reported stages. {error}", flush=True)
+            if asset_id is not None and digest is not None:
+                try:
+                    test_download(phone, page, digest)
+                except VerificationError as error:
+                    failed = True
+                    print(f"PRIVATE DOWNLOAD | Unverified. {error}", flush=True)
+    finally:
+        secure_setting(phone, "enabled_accessibility_services", services)
+        secure_setting(phone, "accessibility_enabled", accessibility)
+    return int(failed)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("firefox_apk", type=Path)
+    parser.add_argument("--private-asset-id")
+    parser.add_argument("--download-sha256")
+    arguments = parser.parse_args()
+    if arguments.private_asset_id or arguments.download_sha256:
+        if not re.fullmatch(r"[1-9][0-9]*", arguments.private_asset_id or "") or not re.fullmatch(r"[a-fA-F0-9]{64}", arguments.download_sha256 or ""):
+            parser.error("Optional private download needs a numeric release asset ID and a full APK SHA-256")
+    try:
+        return verify(arguments.firefox_apk, arguments.private_asset_id, arguments.download_sha256)
+    except (VerificationError, OSError) as error:
+        print(f"BROWSER QA | Unverified. {error}", flush=True)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

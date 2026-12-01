@@ -5,6 +5,10 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      qa_firefox:
+        description: Check Firefox hostname blocking and the signed APK download on the hosted device
+        type: boolean
+        default: false
       qa_previous_blob:
         description: Private Git blob for signed Stillpoint 0.9.0 build 1
         type: string
@@ -81,7 +85,8 @@ jobs:
         if: >-
           matrix.check == 'build' && github.event.repository.private == true &&
           (github.event_name != 'workflow_dispatch' ||
-          (inputs.qa_previous_blob == '' && inputs.qa_release_blob == '' && inputs.qa_release_sha256 == ''))
+          (inputs.qa_firefox != true && inputs.qa_previous_blob == '' &&
+          inputs.qa_release_blob == '' && inputs.qa_release_sha256 == ''))
         uses: actions/upload-artifact@v4
         with:
           name: stillpoint-ci-debug
@@ -187,6 +192,55 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Verify TikTok hostname blocking in Firefox
+        if: >-
+          ${{ !cancelled() && matrix.check == 'instrumented' && steps.emulator.outcome == 'success' &&
+          github.event_name == 'workflow_dispatch' && github.repository == 'PrinceG16/android-feed-blocker' &&
+          github.event.repository.private == true && inputs.qa_firefox }}
+        timeout-minutes: 12
+        shell: bash
+        env:
+          QA_GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          release_token="$QA_GITHUB_TOKEN"
+          unset QA_GITHUB_TOKEN
+          asset_id=814635553
+          release_sha256=ee653993be1f295e201281f895eb22eb4809b36e9dafb5f52c0b0ec55ca945af
+          GH_TOKEN="$release_token" gh api "repos/$GITHUB_REPOSITORY" | jq -e \
+            '.private and .full_name == "PrinceG16/android-feed-blocker" and .owner.login == "PrinceG16"' >/dev/null
+          private_download=false
+          if GH_TOKEN="$release_token" gh api "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id" \
+            -H 'Accept: application/vnd.github+json' | jq -e --argjson id "$asset_id" --arg digest "sha256:$release_sha256" \
+            '.id == $id and .name == "stillpoint-1.0.0.apk" and .state == "uploaded" and .digest == $digest' >/dev/null; then
+            private_download=true
+          else
+            echo '::warning::The current private release asset could not be verified. The guest download check is skipped.'
+          fi
+
+          ./gradlew --no-daemon :app:assembleDebug
+          adb install -r app/build/outputs/apk/debug/app-debug.apk
+
+          umask 077
+          firefox_dir="$RUNNER_TEMP/stillpoint-firefox-qa"
+          mkdir -p "$firefox_dir"
+          firefox_apk="$firefox_dir/firefox-161.0-x86_64.apk"
+          curl --proto '=https' --proto-redir '=https' --fail --location --silent --show-error \
+            --retry 3 --retry-all-errors --connect-timeout 20 --max-time 180 \
+            'https://archive.mozilla.org/pub/fenix/releases/161.0/android/fenix-161.0-android-x86_64/fenix-161.0.multi.android-x86_64.apk' \
+            --output "$firefox_apk"
+          printf '%s  %s\n' ca722f43138d3d53617c6353d7f8ce296ef1898eed8a3c6ee227d74a7110c249 "$firefox_apk" | sha256sum --check
+
+          build_tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$build_tools/apksigner" verify "$firefox_apk"
+          firefox_badging="$("$build_tools/aapt" dump badging "$firefox_apk")"
+          grep -Fq "package: name='org.mozilla.firefox' versionCode='2016197110' versionName='161.0'" <<< "$firefox_badging"
+          if [[ "$private_download" == true ]]; then
+            GH_TOKEN="$release_token" python3 -B tools/verify_browser.py "$firefox_apk" \
+              --private-asset-id "$asset_id" --download-sha256 "$release_sha256"
+          else
+            python3 -B tools/verify_browser.py "$firefox_apk"
+          fi
+
       - name: Verify signed APK install and update through Android
         if: >-
           ${{ !cancelled() && matrix.check == 'instrumented' && steps.emulator.outcome == 'success' &&
@@ -224,8 +278,10 @@ jobs:
           }
 
           umask 077
-          previous_apk="$RUNNER_TEMP/stillpoint-0.9.0-qa.apk"
-          release_apk="$RUNNER_TEMP/stillpoint-1.0.0.apk"
+          installer_dir="$RUNNER_TEMP/stillpoint-installer-qa"
+          mkdir -p "$installer_dir"
+          previous_apk="$installer_dir/stillpoint-0.9.0-qa.apk"
+          release_apk="$installer_dir/stillpoint-1.0.0.apk"
           fetch_verified_blob "$PREVIOUS_BLOB" "$previous_apk"
           fetch_verified_blob "$RELEASE_BLOB" "$release_apk"
           printf '%s  %s\n' "$RELEASE_SHA256" "$release_apk" | sha256sum --check
