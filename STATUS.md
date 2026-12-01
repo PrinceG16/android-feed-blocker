@@ -1,12 +1,12 @@
 # Stillpoint status
 
-## 1 December 2026 at 19:12 GMT
+## 1 December 2026 at 23:44 GMT
 
 The project is owned by PrinceG16 in a verified private GitHub repository. Stillpoint supports Android 8.0 and later. The package is `com.princeg16.feedblocker`. [Private repository](https://github.com/PrinceG16/android-feed-blocker)
 
 ### Version 1.1.1 compatibility update
 
-At 19:57 GMT the user had provided evidence of missed public Discover playback on Snapchat 14.33.2.0 and missed playback in Facebook’s Reels tab. The matching Snapchat APK was inspected against a signing certificate published by Snapchat. Its Android Valdi module exposes raw Story card IDs. The public Story screenshot supplied the newer **Add** and **View Profile** pair, and the Facebook screenshot supplied the selected Reels tab and full-size player layout. The same private Stillpoint release signing key was confirmed available. Next action is to finish the combined regression checks and sign the update with version code 4.
+At 19:57 GMT the user had provided evidence of missed public Discover playback on Snapchat 14.33.2.0 and missed playback in Facebook’s Reels tab. The matching Snapchat APK was inspected against a signing certificate published by Snapchat. Its Android Valdi module exposes raw Story card IDs. The public Story screenshot supplied the newer **Add** and **View Profile** pair, and the Facebook screenshot supplied the selected Reels tab and full-size player layout. The offline build passed 17 unit tests. Both lint variants reported zero errors and one backup compatibility warning. Version 1.1.1 (code 4) is signed with the 1.1.0 certificate. Its SHA-256 is `95d90995166ce0aa5d82613926c03bb7926edffc16241b40724f4e5fae42efba`. Next action is to collect the hosted integration and exact signed upgrade results, verify the draft attachment, and publish the private update. [Integration](https://github.com/PrinceG16/android-feed-blocker/actions/runs/46771919740) · [Signed upgrade](https://github.com/PrinceG16/android-feed-blocker/actions/runs/46772540965) · [Private attachment](https://github.com/PrinceG16/android-feed-blocker/actions/runs/46772540618)
 
 ### Version 1.1.0
 
@@ -30,4 +30,4 @@ Delivered. The phone install guide and the route-by-route verification report in
 
 The temporary signing key is in access-restricted task-local storage outside Git. In-place updates require that same signing identity. A durable secure key store was unavailable.
 
-The user manually redeemed the first reset. The official usage API returned HTTP 401, so the usage percentage is unknown. The remaining authorised free banked Full reset expires 1 December 2026 at 22:15 GMT. Its redemption window is 22:05 to 22:15 GMT that day and requires the stated quota threshold and verified eligibility. No other reset was used.
+The user manually redeemed the first reset. The official usage API returned HTTP 401, so the usage percentage is unknown. The second authorised offer expired at 22:15 GMT. No additional reset was used.
