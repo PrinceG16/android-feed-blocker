@@ -22,11 +22,11 @@ on:
         type: boolean
         default: false
       qa_previous_blob:
-        description: Private Git blob for the lower signed Stillpoint version
+        description: Optional private Git blob for the older APK in an in-place update check
         type: string
         required: false
       qa_release_blob:
-        description: Private Git blob for the signed Stillpoint update
+        description: Private Git blob for the signed release to install or update to
         type: string
         required: false
       qa_release_sha256:
@@ -419,8 +419,12 @@ jobs:
           RELEASE_BLOB: ${{ inputs.qa_release_blob }}
           RELEASE_SHA256: ${{ inputs.qa_release_sha256 }}
         run: |
-          if [[ ! "$PREVIOUS_BLOB" =~ ^[0-9a-f]{40}$ || ! "$RELEASE_BLOB" =~ ^[0-9a-f]{40}$ || ! "$RELEASE_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
-            echo '::error::The optional installer check requires two full Git blob IDs and a full release SHA-256.'
+          if [[ ! "$RELEASE_BLOB" =~ ^[0-9a-f]{40}$ || ! "$RELEASE_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo '::error::The installer check requires a full release Git blob ID and a full release SHA-256.'
+            exit 1
+          fi
+          if [[ -n "$PREVIOUS_BLOB" && ! "$PREVIOUS_BLOB" =~ ^[0-9a-f]{40}$ ]]; then
+            echo '::error::An in-place update check also requires the full previous APK Git blob ID.'
             exit 1
           fi
           gh api "repos/$GITHUB_REPOSITORY" | jq -e \
@@ -446,8 +450,10 @@ jobs:
           mkdir -p "$installer_dir"
           previous_apk="$installer_dir/stillpoint-previous.apk"
           release_apk="$installer_dir/stillpoint-release.apk"
-          fetch_verified_blob "$PREVIOUS_BLOB" "$previous_apk"
           fetch_verified_blob "$RELEASE_BLOB" "$release_apk"
+          if [[ -n "$PREVIOUS_BLOB" ]]; then
+            fetch_verified_blob "$PREVIOUS_BLOB" "$previous_apk"
+          fi
           printf '%s  %s\n' "$RELEASE_SHA256" "$release_apk" | sha256sum --check
           unset GH_TOKEN
 
@@ -458,23 +464,32 @@ jobs:
             grep -Fxq 'Number of signers: 1' <<< "$report" || return 1
             sed -n 's/^Signer #1 certificate SHA-256 digest: //p' <<< "$report"
           }
-          previous_cert="$(apk_certificate "$previous_apk")"
-          release_cert="$(apk_certificate "$release_apk")"
-          if [[ ! "$previous_cert" =~ ^[0-9a-f]{64}$ || "$previous_cert" != "$release_cert" ]]; then
-            echo '::error::Expected a valid, matching APK signing certificate on both versions.'
-            exit 1
-          fi
           apk_version_code() {
             local brief
             brief="$("$build_tools/aapt" dump badging "$1")" || return 1
             sed -nE "s/^package: name='com\.princeg16\.feedblocker' versionCode='([0-9]+)'.*/\1/p" <<< "$brief"
           }
-          previous_code="$(apk_version_code "$previous_apk")"
+          release_cert="$(apk_certificate "$release_apk")"
           release_code="$(apk_version_code "$release_apk")"
-          if [[ ! "$previous_code" =~ ^[1-9][0-9]*$ || ! "$release_code" =~ ^[1-9][0-9]*$ ]] || (( release_code <= previous_code )); then
-            echo '::error::Expected two Stillpoint APKs with increasing version codes.'
+          if [[ ! "$release_cert" =~ ^[0-9a-f]{64}$ || ! "$release_code" =~ ^[1-9][0-9]*$ ]]; then
+            echo '::error::Expected a valid signing certificate and version code on the Stillpoint APK.'
             exit 1
           fi
-          echo 'Verified matching signing identity and the expected versions before opening Android Package Installer.'
-          python3 -B tools/verify_phone_install.py "$previous_apk" "$release_apk" \
-            --previous-code "$previous_code" --release-code "$release_code"
+          installer_args=("$release_apk")
+          if [[ -n "$PREVIOUS_BLOB" ]]; then
+            previous_cert="$(apk_certificate "$previous_apk")"
+            previous_code="$(apk_version_code "$previous_apk")"
+            if [[ "$previous_cert" != "$release_cert" ]]; then
+              echo '::error::Expected a matching APK signing certificate on both versions.'
+              exit 1
+            fi
+            if [[ ! "$previous_code" =~ ^[1-9][0-9]*$ ]] || (( release_code <= previous_code )); then
+              echo '::error::Expected two Stillpoint APKs with increasing version codes.'
+              exit 1
+            fi
+            installer_args=("$previous_apk" "$release_apk" --previous-code "$previous_code")
+            echo 'Verified matching signing identity and the expected versions before opening Android Package Installer.'
+          else
+            echo 'Verified the signed release for a clean Android installation.'
+          fi
+          python3 -B tools/verify_phone_install.py "${installer_args[@]}" --release-code "$release_code"

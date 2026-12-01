@@ -415,27 +415,45 @@ def cycle_accessibility(phone: Phone) -> None:
     wait_service_state(phone, expected=True)
 
 
-def verify_clean_release(phone: Phone, release_code: int) -> None:
-    if phone.package_state() != (release_code, False):
-        raise VerificationError("The verified signed update was unavailable for the clean install check")
-    removed = phone.command("uninstall", PACKAGE)
-    if "Success" not in removed or phone.package_state()[0] is not None:
-        raise VerificationError("The signed test install could not be removed from the dedicated emulator")
-    print("CLEAN SETUP | Removed the signed test install using ADB", flush=True)
+def prepare_phone() -> Phone:
+    phone = Phone()
+    print(f"DEVICE | Android {phone.shell('getprop', 'ro.build.version.release').strip()} | "
+          f"API {phone.shell('getprop', 'ro.build.version.sdk').strip()}", flush=True)
+    phone.shell("input", "keyevent", "KEYCODE_WAKEUP")
+    phone.shell("wm", "dismiss-keyguard")
+    phone.shell("mkdir", "-p", "/sdcard/Download")
+    return phone
 
-    source_permission = install(phone, FINAL_FILE, release_code)
-    print(f"CLEAN INSTALLER | Pass. Android Package Installer installed code {release_code}. "
-          f"Unknown-source switch used={source_permission}", flush=True)
-    phone.tap(phone.wait_label(("Open",), INSTALLERS))
-    phone.wait_ui(dashboard_visible, "the Stillpoint dashboard")
-    phone.wait_label(("Accessibility off",), {PACKAGE})
-    if rule_switch(phone).get("checked") != "true":
-        raise VerificationError("Instagram Home feed did not return to its default on the clean install")
-    print(f"CLEAN LAUNCH | Pass. Code {release_code} opened from Package Installer with its initial settings", flush=True)
 
-    restricted = enable_accessibility(phone)
-    print(f"CLEAN ACCESSIBILITY | Pass. Code {release_code} showed its disclosure and bound after Android Settings. "
-          f"Restricted-settings action used={restricted}", flush=True)
+def verify_clean_release(apk: Path, release_code: int) -> None:
+    if not apk.is_file() or release_code < 1:
+        raise VerificationError("An existing final APK and a positive release version code are required")
+    phone = prepare_phone()
+    if phone.package_state()[0] is not None:
+        raise VerificationError("The clean install check requires an emulator without a prior Stillpoint install")
+
+    remote_apk = f"/sdcard/Download/{FINAL_FILE}"
+    try:
+        phone.command("push", str(apk), remote_apk, timeout=60)
+        print("DOWNLOAD | Unverified. ADB staged the exact signed APK in Android Downloads", flush=True)
+        source_permission = install(phone, FINAL_FILE, release_code)
+        print(f"CLEAN INSTALLER | Pass. Android Package Installer installed code {release_code}. "
+              f"Unknown-source switch used={source_permission}", flush=True)
+        phone.tap(phone.wait_label(("Open",), INSTALLERS))
+        phone.wait_ui(dashboard_visible, "the Stillpoint dashboard")
+        phone.wait_label(("Accessibility off",), {PACKAGE})
+        if rule_switch(phone).get("checked") != "true":
+            raise VerificationError("Instagram Home feed was not on in the clean install")
+        print(f"CLEAN LAUNCH | Pass. Code {release_code} opened from Package Installer with its initial settings", flush=True)
+
+        restricted = enable_accessibility(phone)
+        print(f"CLEAN ACCESSIBILITY | Pass. Code {release_code} showed its disclosure and bound after Android Settings. "
+              f"Restricted-settings action used={restricted}", flush=True)
+    finally:
+        try:
+            phone.shell("rm", "-f", remote_apk, required=False)
+        except VerificationError:
+            pass
 
 
 def verify(lower: Path, final: Path, previous_code: int, release_code: int) -> None:
@@ -443,9 +461,7 @@ def verify(lower: Path, final: Path, previous_code: int, release_code: int) -> N
         raise VerificationError("Two existing APK files are required")
     if not 0 < previous_code < release_code:
         raise VerificationError("The release version code must exceed the installed version code")
-    phone = Phone()
-    print(f"DEVICE | Android {phone.shell('getprop', 'ro.build.version.release').strip()} | "
-          f"API {phone.shell('getprop', 'ro.build.version.sdk').strip()}", flush=True)
+    phone = prepare_phone()
 
     existing, debug = phone.package_state()
     if existing is not None:
@@ -456,9 +472,6 @@ def verify(lower: Path, final: Path, previous_code: int, release_code: int) -> N
             raise VerificationError("The previous debug test install could not be removed")
         print("SETUP | Removed the prior debug install using ADB", flush=True)
 
-    phone.shell("input", "keyevent", "KEYCODE_WAKEUP")
-    phone.shell("wm", "dismiss-keyguard")
-    phone.shell("mkdir", "-p", "/sdcard/Download")
     lower_remote = f"/sdcard/Download/{LOWER_FILE}"
     final_remote = f"/sdcard/Download/{FINAL_FILE}"
     try:
@@ -509,7 +522,6 @@ def verify(lower: Path, final: Path, previous_code: int, release_code: int) -> N
             raise
         print(f"UPDATE | Pass. Android Package Installer updated code {previous_code} to {release_code} "
               "and retained the rule set to off", flush=True)
-        verify_clean_release(phone, release_code)
         if accessibility_error is not None:
             raise accessibility_error
     finally:
@@ -521,13 +533,16 @@ def verify(lower: Path, final: Path, previous_code: int, release_code: int) -> N
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("lower_apk", type=Path)
-    parser.add_argument("final_apk", type=Path)
+    parser.add_argument("first_apk", type=Path, help="The release APK for a clean install, or the older APK for an update")
+    parser.add_argument("final_apk", type=Path, nargs="?", help="The newer APK when checking an update")
     parser.add_argument("--previous-code", type=int, default=1)
     parser.add_argument("--release-code", type=int, default=2)
     args = parser.parse_args()
     try:
-        verify(args.lower_apk.resolve(), args.final_apk.resolve(), args.previous_code, args.release_code)
+        if args.final_apk is None:
+            verify_clean_release(args.first_apk.resolve(), args.release_code)
+        else:
+            verify(args.first_apk.resolve(), args.final_apk.resolve(), args.previous_code, args.release_code)
     except VerificationError as error:
         print(f"FAIL | {error}", file=sys.stderr)
         return 1
