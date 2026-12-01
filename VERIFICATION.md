@@ -10,9 +10,9 @@ Static inspection of Snapchat 14.32.0.54 found the `df_large_story` card ID, sha
 
 | Check | Result |
 | --- | --- |
-| Signed update | APK delivery, exact SHA-256, and matching release certificate pending. |
-| Android update | Version 1.0.0 (code 2) to 1.1.0 (code 3), retained existing switch state and independent Discover/Spotlight controls pending. |
-| Snapchat Discover unit and fixture tests | Awaiting implementation and test results. |
+| Signed update | The private draft contains the 693,863-byte signed APK. `apksigner` verified v2 and v3 and the same certificate as 1.0.0. Authenticated draft download matched exactly. APK SHA-256 `208ea26acf4e506ec01feb829f61b9612d8218e96ce5813b72c96b54904a0ab4`. [Private upload](https://github.com/PrinceG16/android-feed-blocker/actions/runs/46715408503) |
+| Android update | The exact signed code 2 to 3 installer and preference test is running. [Android upgrade run](https://github.com/PrinceG16/android-feed-blocker/actions/runs/46715413897) |
+| Build, lint and tests | Clean Cloud Gradle build, 16 passing unit tests, and zero lint errors with one backup compatibility warning per offline lint variant. The standard Android 14 hosted run passed all 16 instrumented tests and uploaded the private debug artifact, ID 15523283608. The four Discover cases covered masking publisher cards with Friends and Chat still reachable, exiting publisher playback, leaving ambiguous layouts and friend captions usable, and keeping Spotlight active when Discover was off. [Standard CI run](https://github.com/PrinceG16/android-feed-blocker/actions/runs/46714044534) |
 | Real Snapchat public Discover route, friends' Stories, and Spotlight regression | Untested. The available official Snapchat 14.32.0.54 APK contains ARM libraries and no native Snapchat routes have run on Android. |
 
 The results below apply to version 1.0.0 (code 2) unless a row says otherwise.

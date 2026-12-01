@@ -217,7 +217,7 @@ jobs:
           echo "::error::Android 34 did not boot on the hosted runner (acceleration=$acceleration, timeout=${boot_timeout}s)."
           exit 1
       - name: Install fixture and run service integration tests
-        if: ${{ matrix.check == 'instrumented' && !inputs.qa_chrome && !inputs.qa_youtube && !inputs.qa_snapchat }}
+        if: ${{ matrix.check == 'instrumented' && !inputs.qa_firefox && !inputs.qa_chrome && !inputs.qa_youtube && !inputs.qa_snapchat }}
         timeout-minutes: 8
         run: |
           ./gradlew --no-daemon :fixture:assembleDebug
@@ -353,7 +353,10 @@ jobs:
         run: python3 -B tools/verify_youtube.py
 
       - name: Probe logged-out access to official Snapchat
-        if: ${{ !cancelled() && matrix.check == 'instrumented' && steps.emulator.outcome == 'success' && inputs.qa_snapchat }}
+        if: >-
+          ${{ !cancelled() && matrix.check == 'instrumented' && steps.emulator.outcome == 'success' &&
+          github.repository == 'PrinceG16/android-feed-blocker' && github.event.repository.private == true &&
+          inputs.qa_snapchat }}
         timeout-minutes: 6
         shell: bash
         run: |

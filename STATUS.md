@@ -1,12 +1,12 @@
 # Stillpoint status
 
-## 1 December 2026 at 18:17 GMT
+## 1 December 2026 at 18:33 GMT
 
 The private project is [PrinceG16/android-feed-blocker](https://github.com/PrinceG16/android-feed-blocker). GitHub confirmed PrinceG16 ownership and private visibility. Stillpoint targets Android 8.0 and later. The release package is `com.princeg16.feedblocker`, version 1.0.0 with version code 2.
 
 ### Snapchat Discover update
 
-The user requested Snapchat Discover blocking. Version 1.1.0, code 3, is in development as a same-key update to signed 1.0.0. The separate Discover stories rule covers confirmed publisher surfaces and preserves friends' Stories. The dashboard now exposes its own switch. The matcher, fixture checks and exact signed 2-to-3 upgrade verification are in progress.
+The user requested Snapchat Discover blocking. Version 1.1.0, code 3, is in development as a same-key update to signed 1.0.0. The separate Discover stories rule covers confirmed publisher surfaces and preserves friends' Stories. The dashboard now exposes its own switch. The clean offline build assembled the release and test APKs. All 16 unit tests passed and both lint variants reported zero errors and one backup compatibility warning. [Standard hosted CI](https://github.com/PrinceG16/android-feed-blocker/actions/runs/46714044534) passed all 16 Android 14 instrumented tests and saved its private debug artifact. The 1.1.0 candidate is signed with the existing key. Its APK SHA-256 is `208ea26acf4e506ec01feb829f61b9612d8218e96ce5813b72c96b54904a0ab4`. [The private upload](https://github.com/PrinceG16/android-feed-blocker/actions/runs/46715408503) attached the draft asset, and an authenticated host download matched it byte for byte.
 
 - **Build** · The clean Gradle 8.13 build with Temurin 17.0.21.1 and Android SDK 36 assembled the app, fixture, test and release APKs. All 14 unit tests passed, including the Firefox search-term ambiguity regression. Debug and release lint each reported zero errors, four dependency version warnings and one backup compatibility warning.
 - **Private CI** · [Run 46471054442](https://github.com/PrinceG16/android-feed-blocker/actions/runs/46471054442) built successfully and saved the private debug artifact. The hosted Android 14 emulator ran 12 instrumented tests. Both dashboard tests passed and all 10 service fixture tests failed. The fixture harness was corrected to keep the Android service enabled. [Run 46522816420](https://github.com/PrinceG16/android-feed-blocker/actions/runs/46522816420) then passed 10 of 12, including both Instagram fixtures. [Run 46524253473](https://github.com/PrinceG16/android-feed-blocker/actions/runs/46524253473) passed all 12 instrumented tests after test-only corrections for identifying Android Home and representing an alternate Facebook video surface.
@@ -18,3 +18,5 @@ Next action is to collect the [Chrome system-package retry](https://github.com/P
 
 
 The next release must be signed with the existing certificate, installed over the published 1.0.0 APK, and checked for retention of a changed rule before publication.
+
+[Exact signed upgrade from code 2 to 3](https://github.com/PrinceG16/android-feed-blocker/actions/runs/46715413897) and [official Snapchat logged-out access probe](https://github.com/PrinceG16/android-feed-blocker/actions/runs/46715880488) are running. Publish the draft after upgrade verification, then check the exact published APK on Android.
