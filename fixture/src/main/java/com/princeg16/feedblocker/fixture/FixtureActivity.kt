@@ -52,6 +52,7 @@ class FixtureActivity : Activity() {
             "facebook_reels", "facebook_controls" -> returnTo("facebook_feed")
             "youtube_shorts", "youtube_shorts_alt" -> returnTo("youtube_portrait")
             "snapchat_spotlight", "snapchat_spotlight_alt" -> returnTo("snapchat_story")
+            "snapchat_discover_public" -> returnTo("snapchat_discover_link")
             "browser_tiktok" -> returnTo("browser_safe")
             "youtube_stuck" -> {
                 backCount++
@@ -162,6 +163,17 @@ class FixtureActivity : Activity() {
             }
             "snapchat_spotlight" -> player(page, "Fixture Spotlight", R.id.spotlight_container)
             "snapchat_spotlight_alt" -> player(page, "Fixture alternate Spotlight", R.id.spotlight_player_view, R.id.spotlight_favorite_button)
+            "snapchat_discover_feed" -> snapchatDiscoverFeed(page, "For You", hasCardId = true)
+            "snapchat_discover_missing_heading" -> snapchatDiscoverFeed(page, "Friends", hasCardId = true)
+            "snapchat_discover_missing_card" -> snapchatDiscoverFeed(page, "Discover", hasCardId = false)
+            "snapchat_discover_link" -> {
+                page.addView(label("Fixture Snapchat public link"))
+                page.addView(button("Open public Discover Story") { display("snapchat_discover_public") })
+            }
+            "snapchat_discover_public" -> snapchatOperaStory(page, "Fixture public Discover Story", actionableFooter = true)
+            "snapchat_discover_caption" -> snapchatOperaStory(page, "Fixture friend caption Story", actionableFooter = false)
+            "snapchat_chat" -> page.addView(label("Fixture Snapchat conversation"))
+            "snapchat_discover_card_open" -> page.addView(label("Fixture Discover card opened"))
             "tiktok_app" -> page.addView(label("Fixture TikTok app"))
             "tiktok_lite" -> page.addView(label("Fixture TikTok Lite"))
             "browser_tiktok" -> browser(page, "https://www.tiktok.com/@fixture/video/123")
@@ -222,6 +234,35 @@ class FixtureActivity : Activity() {
         if (control != View.NO_ID) viewer.addView(label("Fixture player like", control))
         page.addView(viewer, LinearLayout.LayoutParams(-1, 0, 1f))
         return viewer
+    }
+
+    private fun snapchatDiscoverFeed(page: LinearLayout, heading: String, hasCardId: Boolean) {
+        page.addView(button("Open fixture friend Story") { display("snapchat_story") })
+        page.addView(label(heading).apply {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) isAccessibilityHeading = true
+        })
+        for (title in listOf("Fixture Discover card one", "Fixture Discover card two")) {
+            val card = button(title, if (hasCardId) R.id.df_large_story else View.NO_ID) {
+                display("snapchat_discover_card_open")
+            }
+            page.addView(card, LinearLayout.LayoutParams(-1, 0, 1f))
+        }
+        page.addView(button("Open fixture Snapchat chat") { display("snapchat_chat") })
+    }
+
+    private fun snapchatOperaStory(page: LinearLayout, title: String, actionableFooter: Boolean) {
+        val viewer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            id = R.id.opera_viewer
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        }
+        viewer.addView(label(title), LinearLayout.LayoutParams(-1, 0, 1f))
+        val footer = "Tap to view the full Story"
+        viewer.addView(
+            if (actionableFooter) button(footer) {}
+            else label(footer).apply { isFocusable = true },
+        )
+        page.addView(viewer, LinearLayout.LayoutParams(-1, 0, 1f))
     }
 
     private fun facebookControlLayout(page: LinearLayout, surface: Boolean) {

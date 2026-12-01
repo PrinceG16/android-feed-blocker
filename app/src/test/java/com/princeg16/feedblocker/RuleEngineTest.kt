@@ -119,6 +119,34 @@ class RuleEngineTest {
     }
 
     @Test
+    fun snapchatDiscoverPlaybackRequiresPublisherControlInsideTheStoryViewer() {
+        val viewer = snapshot(SNAPCHAT, "opera_viewer")
+        assertNull(engine.detect(viewer))
+        assertNull(engine.detect(ScreenSnapshot(SNAPCHAT, snapchatPublisherFooterVisible = true)))
+
+        val publisher = viewer.copy(snapchatPublisherFooterVisible = true)
+        assertEquals(BlockRule.SNAPCHAT_DISCOVER, engine.detect(publisher))
+        assertTrue(engine.isSnapchatDiscoverPlayback(publisher))
+        assertFalse(engine.isSnapchatDiscoverPlayback(publisher.copy(packageName = UNKNOWN_APP)))
+
+        val spotlight = publisher.copy(visibleResourceIds = publisher.visibleResourceIds + "$SNAPCHAT:id/spotlight_container")
+        assertEquals(BlockRule.SNAPCHAT_SPOTLIGHT, engine.detect(spotlight))
+    }
+
+    @Test
+    fun snapchatDiscoverFeedRequiresAnIdentifiedCardRegionAndYieldsToTheStoryViewer() {
+        val card = snapshot(SNAPCHAT, "df_large_story")
+        assertNull(engine.detect(card))
+        assertNull(engine.detect(ScreenSnapshot(SNAPCHAT, snapchatDiscoverFeedRegionVisible = true)))
+
+        val discover = card.copy(snapchatDiscoverFeedRegionVisible = true)
+        assertEquals(BlockRule.SNAPCHAT_DISCOVER, engine.detect(discover))
+        assertFalse(engine.isSnapchatDiscoverPlayback(discover))
+        val friend = discover.copy(visibleResourceIds = discover.visibleResourceIds + "$SNAPCHAT:id/opera_viewer")
+        assertNull(engine.detect(friend))
+    }
+
+    @Test
     fun selectorCannotCrossPackageBoundary() {
         val instagramViewer = snapshot(INSTAGRAM, "clips_viewer_view_pager")
         assertNull(engine.detect(instagramViewer.copy(packageName = UNKNOWN_APP)))

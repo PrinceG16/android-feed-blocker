@@ -181,6 +181,74 @@ class AccessibilityFixtureTest {
     }
 
     @Test
+    fun snapchatDiscoverMasksPublicCardsAndLeavesFriendsAndChatAccessible() {
+        openFixture("snapchat_discover_feed")
+        expect("Snapchat Discover blocked")
+        setRule(BlockRule.SNAPCHAT_DISCOVER, false)
+        expectGone("Snapchat Discover blocked")
+        val cards = listOf("Fixture Discover card one", "Fixture Discover card two").map { title ->
+            expect(title)
+            device.findObject(By.text(title)).visibleBounds
+        }
+        setRule(BlockRule.SNAPCHAT_DISCOVER, true)
+        expect("Snapchat Discover blocked")
+        cards.forEach { card ->
+            device.click(card.centerX(), card.centerY())
+            assertNoBlock("Fixture Discover card opened")
+            expect("Snapchat Discover blocked")
+        }
+
+        tap("Open fixture friend Story")
+        expect("Fixture friend Story")
+        expectGone("Snapchat Discover blocked")
+        openFixture("snapchat_discover_feed")
+        expect("Snapchat Discover blocked")
+        tap("Open fixture Snapchat chat")
+        expect("Fixture Snapchat conversation")
+        expectGone("Snapchat Discover blocked")
+    }
+
+    @Test
+    fun snapchatDiscoverPublicPlaybackReturnsToItsSource() {
+        openFixture("snapchat_discover_link")
+        expect("Fixture Snapchat public link")
+        tap("Open public Discover Story")
+        expect("Returned by Android Back")
+        expect("Fixture Snapchat public link")
+        expectGone("Fixture public Discover Story")
+    }
+
+    @Test
+    fun snapchatDiscoverLeavesUnpairedCardsHeadingsAndStoryCaptionsUsable() {
+        for (route in listOf("snapchat_discover_missing_heading", "snapchat_discover_missing_card")) {
+            openFixture(route)
+            expect("Fixture Discover card one")
+            assertNoBlock("Snapchat Discover blocked")
+            tap("Fixture Discover card one")
+            expect("Fixture Discover card opened")
+        }
+        openFixture("snapchat_discover_caption")
+        expect("Fixture friend caption Story")
+        expect("Tap to view the full Story")
+        assertNoBlock("Snapchat Discover blocked")
+    }
+
+    @Test
+    fun snapchatDiscoverToggleDoesNotDisableSpotlight() {
+        setRule(BlockRule.SNAPCHAT_DISCOVER, false)
+        openFixture("snapchat_discover_link")
+        tap("Open public Discover Story")
+        expect("Fixture public Discover Story")
+        assertNoBlock("Snapchat Discover blocked")
+
+        openFixture("snapchat_story")
+        tap("Open fixture Spotlight")
+        expect("Returned by Android Back")
+        expect("Fixture friend Story")
+        expectGone("Fixture Spotlight")
+    }
+
+    @Test
     fun wholeAppRulesLeaveTikTokVariantsAndAllowSwitchingAway() {
         for ((route, label) in listOf("tiktok_app" to "Fixture TikTok app", "tiktok_lite" to "Fixture TikTok Lite")) {
             setMaster(false)

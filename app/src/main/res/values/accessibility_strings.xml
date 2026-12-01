@@ -8,10 +8,12 @@
     <string name="blocked_facebook_reels">Facebook Reels blocked</string>
     <string name="blocked_youtube_shorts">YouTube Shorts blocked</string>
     <string name="blocked_snapchat_spotlight">Snapchat Spotlight blocked</string>
+    <string name="blocked_snapchat_discover">Snapchat Discover blocked</string>
     <string name="blocked_tiktok_app">TikTok blocked</string>
     <string name="blocked_tiktok_web">TikTok website blocked</string>
     <string name="blocked_home_description">Use Instagram’s tabs to reach the parts you need.</string>
     <string name="blocked_playback_description">Return to where you were or leave the app.</string>
+    <string name="blocked_snapchat_discover_description">Go back or use the parts of Snapchat outside Discover.</string>
     <string name="blocked_tiktok_description">Leave this screen to continue.</string>
     <string name="blocker_back">Go back</string>
     <string name="blocker_home">Leave app</string>

@@ -520,11 +520,17 @@ class MainActivity : Activity() {
         ),
         FACEBOOK(BlockRule.FACEBOOK_REELS, R.string.facebook, R.string.reels_playback, DashboardSymbol.FACEBOOK),
         YOUTUBE(BlockRule.YOUTUBE_SHORTS, R.string.youtube, R.string.shorts_playback, DashboardSymbol.YOUTUBE),
-        SNAPCHAT(
+        SNAPCHAT_SPOTLIGHT(
             BlockRule.SNAPCHAT_SPOTLIGHT,
             R.string.snapchat,
             R.string.spotlight_playback,
             DashboardSymbol.SNAPCHAT,
+        ),
+        SNAPCHAT_DISCOVER(
+            BlockRule.SNAPCHAT_DISCOVER,
+            R.string.snapchat,
+            R.string.discover_stories,
+            null,
         ),
         TIKTOK_APPS(BlockRule.TIKTOK_APP, R.string.tiktok_apps, R.string.entire_apps, DashboardSymbol.TIKTOK),
         TIKTOK_WEB(

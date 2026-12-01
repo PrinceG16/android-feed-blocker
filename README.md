@@ -30,12 +30,15 @@ Where Android enforces developer verification and the APK is unregistered, Googl
 | Facebook | Reel playback, including from the feed | Feed, search, profiles, and other Facebook screens |
 | YouTube | Shorts playback | Regular videos of any orientation, search, subscriptions, and playlists |
 | Snapchat | Spotlight playback | Friends' Stories, chats, Snaps, and the camera |
+| Snapchat | Recognisable public Discover cards and publisher playback in version 1.1.0 | Friends' Stories, chats, Snaps, and the camera |
 | TikTok and TikTok Lite | Entire app, including when launched by a link | Other apps |
 | TikTok in supported browsers | The `tiktok.com` hostname and its subdomains when the active address is available | Other hosts, search queries, and pages that merely mention TikTok |
 
 The selective rules depend on accessibility signals exposed by each app. Stillpoint leaves ambiguous screens usable. App updates and layout variations can change those signals. The first frame or audio can occur before Android reports the playback screen. See the [route-by-route verification report](VERIFICATION.md#target-routes) for tested versions and observed outcomes.
 
 On Instagram Home, Stillpoint covers the feed region while keeping native navigation available when the app exposes its bounds. In a confirmed short-form player, Stillpoint attempts Back once. If playback is still present, the block screen offers a way back or out of the app.
+
+In version 1.1.0, Snapchat's **Discover stories** switch sits below **Spotlight playback**. Stillpoint can cover a confirmed public Discover card without covering the rest of the Stories screen. It also helps leave a confirmed publisher Story player. Cards and players with ambiguous signals remain usable. The new rule starts enabled, existing rule selections are retained, and the master switch still pauses both Snapchat rules.
 
 The web rule recognizes eligible address controls in Chrome, Chrome Beta, Chrome Dev, Chrome Canary, and Brave. It also recognizes Firefox layouts that expose the legacy, committed-address field. Firefox 161.0's newer toolbar did not provide a reliable active hostname in the test. Pages remain usable when the browser hides the address or exposes an unsupported toolbar. [Browser verification](VERIFICATION.md#blocking-behaviour)
 

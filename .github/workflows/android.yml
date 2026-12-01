@@ -18,11 +18,11 @@ on:
         type: boolean
         default: false
       qa_previous_blob:
-        description: Private Git blob for signed Stillpoint 0.9.0 build 1
+        description: Private Git blob for the lower signed Stillpoint version
         type: string
         required: false
       qa_release_blob:
-        description: Private Git blob for signed Stillpoint 1.0.0 build 2
+        description: Private Git blob for the signed Stillpoint update
         type: string
         required: false
       qa_release_sha256:
@@ -274,15 +274,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          asset_id=814635553
-          release_sha256=ee653993be1f295e201281f895eb22eb4809b36e9dafb5f52c0b0ec55ca945af
           gh api "repos/$GITHUB_REPOSITORY" | jq -e \
             '.private and .full_name == "PrinceG16/android-feed-blocker" and .owner.login == "PrinceG16"' >/dev/null
-          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/v1.0.0" | \
-            jq -e --argjson id "$asset_id" --arg digest "sha256:$release_sha256" \
-            '.draft == false and .tag_name == "v1.0.0" and any(.assets[];
-            .id == $id and .name == "stillpoint-1.0.0.apk" and .state == "uploaded" and .digest == $digest)' >/dev/null; then
-            printf 'asset_id=%s\nsha256=%s\n' "$asset_id" "$release_sha256" >> "$GITHUB_OUTPUT"
+          if asset="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -ce '
+              select(.draft == false and (.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")))
+              | ("stillpoint-" + (.tag_name | ltrimstr("v")) + ".apk") as $name
+              | [.assets[] | select(.name == $name and .state == "uploaded"
+                and ((.digest // "") | test("^sha256:[0-9a-f]{64}$")))]
+              | select(length == 1) | .[0]')"; then
+            printf 'asset_id=%s\nsha256=%s\nasset_name=%s\n' \
+              "$(jq -r .id <<< "$asset")" "$(jq -r '.digest | ltrimstr("sha256:")' <<< "$asset")" \
+              "$(jq -r .name <<< "$asset")" >> "$GITHUB_OUTPUT"
           else
             echo '::warning::The published private release asset could not be verified. The guest download check is skipped.'
           fi
@@ -295,6 +297,7 @@ jobs:
           QA_GITHUB_TOKEN: ${{ github.token }}
           PRIVATE_ASSET_ID: ${{ steps.browser_setup.outputs.asset_id }}
           PRIVATE_ASSET_SHA256: ${{ steps.browser_setup.outputs.sha256 }}
+          PRIVATE_ASSET_NAME: ${{ steps.browser_setup.outputs.asset_name }}
         run: |
           release_token="$QA_GITHUB_TOKEN"
           unset QA_GITHUB_TOKEN
@@ -314,7 +317,8 @@ jobs:
           grep -Fq "package: name='org.mozilla.firefox' versionCode='2016197110' versionName='161.0'" <<< "$firefox_badging"
           if [[ -n "$PRIVATE_ASSET_ID" ]]; then
             GH_TOKEN="$release_token" python3 -B tools/verify_browser.py "$firefox_apk" \
-              --private-asset-id "$PRIVATE_ASSET_ID" --download-sha256 "$PRIVATE_ASSET_SHA256"
+              --private-asset-id "$PRIVATE_ASSET_ID" --download-sha256 "$PRIVATE_ASSET_SHA256" \
+              --download-name "$PRIVATE_ASSET_NAME"
           else
             python3 -B tools/verify_browser.py "$firefox_apk"
           fi
@@ -327,12 +331,14 @@ jobs:
           QA_GITHUB_TOKEN: ${{ github.token }}
           PRIVATE_ASSET_ID: ${{ steps.browser_setup.outputs.asset_id }}
           PRIVATE_ASSET_SHA256: ${{ steps.browser_setup.outputs.sha256 }}
+          PRIVATE_ASSET_NAME: ${{ steps.browser_setup.outputs.asset_name }}
         run: |
           release_token="$QA_GITHUB_TOKEN"
           unset QA_GITHUB_TOKEN
           if [[ -n "$PRIVATE_ASSET_ID" ]]; then
             GH_TOKEN="$release_token" python3 -B tools/verify_browser.py --preinstalled-chrome \
-              --private-asset-id "$PRIVATE_ASSET_ID" --download-sha256 "$PRIVATE_ASSET_SHA256"
+              --private-asset-id "$PRIVATE_ASSET_ID" --download-sha256 "$PRIVATE_ASSET_SHA256" \
+              --download-name "$PRIVATE_ASSET_NAME"
           else
             python3 -B tools/verify_browser.py --preinstalled-chrome
           fi
@@ -381,8 +387,8 @@ jobs:
           umask 077
           installer_dir="$RUNNER_TEMP/stillpoint-installer-qa"
           mkdir -p "$installer_dir"
-          previous_apk="$installer_dir/stillpoint-0.9.0-qa.apk"
-          release_apk="$installer_dir/stillpoint-1.0.0.apk"
+          previous_apk="$installer_dir/stillpoint-previous.apk"
+          release_apk="$installer_dir/stillpoint-release.apk"
           fetch_verified_blob "$PREVIOUS_BLOB" "$previous_apk"
           fetch_verified_blob "$RELEASE_BLOB" "$release_apk"
           printf '%s  %s\n' "$RELEASE_SHA256" "$release_apk" | sha256sum --check
@@ -401,9 +407,17 @@ jobs:
             echo '::error::Expected a valid, matching APK signing certificate on both versions.'
             exit 1
           fi
-          previous_package="$("$build_tools/aapt" dump badging "$previous_apk")"
-          release_package="$("$build_tools/aapt" dump badging "$release_apk")"
-          grep -Fq "package: name='com.princeg16.feedblocker' versionCode='1' versionName='0.9.0'" <<< "$previous_package"
-          grep -Fq "package: name='com.princeg16.feedblocker' versionCode='2' versionName='1.0.0'" <<< "$release_package"
+          apk_version_code() {
+            local brief
+            brief="$("$build_tools/aapt" dump badging "$1")" || return 1
+            sed -nE "s/^package: name='com\.princeg16\.feedblocker' versionCode='([0-9]+)'.*/\1/p" <<< "$brief"
+          }
+          previous_code="$(apk_version_code "$previous_apk")"
+          release_code="$(apk_version_code "$release_apk")"
+          if [[ ! "$previous_code" =~ ^[1-9][0-9]*$ || ! "$release_code" =~ ^[1-9][0-9]*$ ]] || +             (( release_code <= previous_code )); then
+            echo '::error::Expected two Stillpoint APKs with increasing version codes.'
+            exit 1
+          fi
           echo 'Verified matching signing identity and the expected versions before opening Android Package Installer.'
-          python3 -B tools/verify_phone_install.py "$previous_apk" "$release_apk"
+          python3 -B tools/verify_phone_install.py "$previous_apk" "$release_apk" \
+            --previous-code "$previous_code" --release-code "$release_code"

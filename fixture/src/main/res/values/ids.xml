@@ -26,5 +26,6 @@
     <item type="id" name="spotlight_player_view"/>
     <item type="id" name="spotlight_favorite_button"/>
     <item type="id" name="opera_viewer"/>
+    <item type="id" name="df_large_story"/>
     <item type="id" name="url_bar"/>
 </resources>

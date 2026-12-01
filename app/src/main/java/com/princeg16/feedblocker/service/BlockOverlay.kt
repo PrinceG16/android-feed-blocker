@@ -30,18 +30,24 @@ internal class BlockOverlay(
 ) {
     private val windowManager = context.getSystemService(WindowManager::class.java)
     private var view: View? = null
+    private val secondaryViews = mutableListOf<View>()
     private var visible: VisibleBlock? = null
 
-    fun show(rule: BlockRule, bounds: Rect, messagesAvailable: Boolean) {
+    fun show(
+        rule: BlockRule,
+        bounds: Rect,
+        messagesAvailable: Boolean,
+        additionalBounds: List<Rect> = emptyList(),
+    ) {
         if (bounds.isEmpty) {
             hide()
             return
         }
 
-        val block = VisibleBlock(rule, Rect(bounds), messagesAvailable)
+        val block = VisibleBlock(rule, Rect(bounds), messagesAvailable, additionalBounds.map(::Rect))
         if (visible == block) return
         val current = view
-        if (current != null && visible?.let { it.rule == rule && it.messagesAvailable == messagesAvailable } == true) {
+        if (current != null && visible?.copy(bounds = block.bounds) == block) {
             try {
                 windowManager.updateViewLayout(current, layoutParams(bounds))
                 visible = block
@@ -56,9 +62,19 @@ internal class BlockOverlay(
         try {
             windowManager.addView(panel, layoutParams(bounds))
             view = panel
+            for (region in additionalBounds) {
+                val mask = View(context).apply {
+                    setBackgroundColor(canvas)
+                    isClickable = true
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }
+                windowManager.addView(mask, layoutParams(region))
+                secondaryViews.add(mask)
+            }
             visible = block
         } catch (_: WindowManager.BadTokenException) {
             // The accessibility window token can disappear during a permission change.
+            hide()
         }
     }
 
@@ -66,12 +82,16 @@ internal class BlockOverlay(
         val current = view
         view = null
         visible = null
-        if (current != null) {
-            try {
-                windowManager.removeViewImmediate(current)
-            } catch (_: IllegalArgumentException) {
-                // Already detached by Android.
-            }
+        current?.let(::removeView)
+        secondaryViews.forEach(::removeView)
+        secondaryViews.clear()
+    }
+
+    private fun removeView(mask: View) {
+        try {
+            windowManager.removeViewImmediate(mask)
+        } catch (_: IllegalArgumentException) {
+            // Already detached by Android.
         }
     }
 
@@ -131,6 +151,7 @@ internal class BlockOverlay(
 
             val description = when (rule) {
                 BlockRule.INSTAGRAM_HOME -> R.string.blocked_home_description
+                BlockRule.SNAPCHAT_DISCOVER -> R.string.blocked_snapchat_discover_description
                 BlockRule.TIKTOK_APP, BlockRule.TIKTOK_WEB -> R.string.blocked_tiktok_description
                 else -> R.string.blocked_playback_description
             }
@@ -198,11 +219,17 @@ internal class BlockOverlay(
         BlockRule.FACEBOOK_REELS -> R.string.blocked_facebook_reels
         BlockRule.YOUTUBE_SHORTS -> R.string.blocked_youtube_shorts
         BlockRule.SNAPCHAT_SPOTLIGHT -> R.string.blocked_snapchat_spotlight
+        BlockRule.SNAPCHAT_DISCOVER -> R.string.blocked_snapchat_discover
         BlockRule.TIKTOK_APP -> R.string.blocked_tiktok_app
         BlockRule.TIKTOK_WEB -> R.string.blocked_tiktok_web
     }
 
-    private data class VisibleBlock(val rule: BlockRule, val bounds: Rect, val messagesAvailable: Boolean)
+    private data class VisibleBlock(
+        val rule: BlockRule,
+        val bounds: Rect,
+        val messagesAvailable: Boolean,
+        val additionalBounds: List<Rect>,
+    )
 
     private companion object {
         val canvas = 0xFFF6F5EE.toInt()

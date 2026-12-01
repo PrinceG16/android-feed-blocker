@@ -1,8 +1,12 @@
 # Stillpoint status
 
-## 1 December 2026 at 18:13 GMT
+## 1 December 2026 at 18:17 GMT
 
 The private project is [PrinceG16/android-feed-blocker](https://github.com/PrinceG16/android-feed-blocker). GitHub confirmed PrinceG16 ownership and private visibility. Stillpoint targets Android 8.0 and later. The release package is `com.princeg16.feedblocker`, version 1.0.0 with version code 2.
+
+### Snapchat Discover update
+
+The user requested Snapchat Discover blocking. Version 1.1.0, code 3, is in development as a same-key update to signed 1.0.0. The separate Discover stories rule covers confirmed publisher surfaces and preserves friends' Stories. The dashboard now exposes its own switch. The matcher, fixture checks and exact signed 2-to-3 upgrade verification are in progress.
 
 - **Build** · The clean Gradle 8.13 build with Temurin 17.0.21.1 and Android SDK 36 assembled the app, fixture, test and release APKs. All 14 unit tests passed, including the Firefox search-term ambiguity regression. Debug and release lint each reported zero errors, four dependency version warnings and one backup compatibility warning.
 - **Private CI** · [Run 46471054442](https://github.com/PrinceG16/android-feed-blocker/actions/runs/46471054442) built successfully and saved the private debug artifact. The hosted Android 14 emulator ran 12 instrumented tests. Both dashboard tests passed and all 10 service fixture tests failed. The fixture harness was corrected to keep the Android service enabled. [Run 46522816420](https://github.com/PrinceG16/android-feed-blocker/actions/runs/46522816420) then passed 10 of 12, including both Instagram fixtures. [Run 46524253473](https://github.com/PrinceG16/android-feed-blocker/actions/runs/46524253473) passed all 12 instrumented tests after test-only corrections for identifying Android Home and representing an alternate Facebook video surface.
@@ -11,3 +15,6 @@ The private project is [PrinceG16/android-feed-blocker](https://github.com/Princ
 - **Quota** · The user manually redeemed the first reset. Codex resumed automatically after later quota pauses. The official percentages remain hidden. The official rate-limits API still returns HTTP 401, so no percentage is inferred. The only remaining authorised redemption is the free banked Full reset expiring 1 December 2026 at 22:15 GMT, and only from 22:05 to 22:15 GMT that day at the stated quota threshold. No other reset was used.
 
 Next action is to collect the [Chrome system-package retry](https://github.com/PrinceG16/android-feed-blocker/actions/runs/46711965539) and the [standalone Firefox guest download](https://github.com/PrinceG16/android-feed-blocker/actions/runs/46711849348). The signed release and the successful Android 14 install and update verification are already delivered. Update the report with any further observations and exact gaps.
+
+
+The next release must be signed with the existing certificate, installed over the published 1.0.0 APK, and checked for retention of a changed rule before publication.

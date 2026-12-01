@@ -331,8 +331,8 @@ def test_routes(phone: Phone, browser: Browser, page: TestPage, enabled_services
     return failed
 
 
-def test_download(phone: Phone, browser: Browser, page: TestPage, expected_sha256: str) -> None:
-    path = f"/sdcard/Download/{DOWNLOAD_NAME}"
+def test_download(phone: Phone, browser: Browser, page: TestPage, name: str, expected_sha256: str) -> None:
+    path = f"/sdcard/Download/{name}"
     if phone.shell("ls", "-d", path, required=False).strip() == path:
         raise VerificationError("The guest download filename already exists")
     open_url(phone, browser, page.download_url)
@@ -357,7 +357,7 @@ def test_download(phone: Phone, browser: Browser, page: TestPage, expected_sha25
         phone.shell("rm", "-f", path, required=False)
 
 
-def verify(apk: Path | None, browser: Browser, asset_id: str | None, digest: str | None) -> int:
+def verify(apk: Path | None, browser: Browser, asset_id: str | None, digest: str | None, download_name: str) -> int:
     token = os.environ.pop("GH_TOKEN", None)
     if browser == FIREFOX:
         if apk is None or not apk.is_file():
@@ -366,8 +366,8 @@ def verify(apk: Path | None, browser: Browser, asset_id: str | None, digest: str
             if file_digest(stream, "sha256").hexdigest() != APK_SHA256:
                 raise VerificationError("The official Firefox APK had an unexpected SHA-256")
     phone = Phone()
-    if phone.package_state() != (2, True):
-        raise VerificationError("The debug Stillpoint version code 2 must be installed")
+    if not phone.package_state()[1]:
+        raise VerificationError("A debug Stillpoint build must be installed")
     if browser == FIREFOX:
         if "Success" not in phone.command("install", "-r", str(apk), timeout=160):
             raise VerificationError("ADB did not finish installing Firefox successfully")
@@ -402,7 +402,7 @@ def verify(apk: Path | None, browser: Browser, asset_id: str | None, digest: str
                 print(f"BROWSER ROUTES | Unverified beyond reported stages. {error}", flush=True)
             if asset_id is not None and digest is not None:
                 try:
-                    test_download(phone, browser, page, digest)
+                    test_download(phone, browser, page, download_name, digest)
                 except VerificationError as error:
                     failed = True
                     print(f"PRIVATE DOWNLOAD | Unverified. {error}", flush=True)
@@ -418,15 +418,19 @@ def main() -> int:
     parser.add_argument("--preinstalled-chrome", action="store_true")
     parser.add_argument("--private-asset-id")
     parser.add_argument("--download-sha256")
+    parser.add_argument("--download-name", default=DOWNLOAD_NAME)
     arguments = parser.parse_args()
     if arguments.preinstalled_chrome == (arguments.firefox_apk is not None):
         parser.error("Provide the official Firefox APK or choose --preinstalled-chrome")
     if arguments.private_asset_id or arguments.download_sha256:
         if not re.fullmatch(r"[1-9][0-9]*", arguments.private_asset_id or "") or not re.fullmatch(r"[a-fA-F0-9]{64}", arguments.download_sha256 or ""):
             parser.error("Optional private download needs a numeric release asset ID and a full APK SHA-256")
+        if not re.fullmatch(r"stillpoint-[0-9]+\.[0-9]+\.[0-9]+\.apk", arguments.download_name):
+            parser.error("Expected a versioned Stillpoint APK download name")
     try:
         browser = CHROME if arguments.preinstalled_chrome else FIREFOX
-        return verify(arguments.firefox_apk, browser, arguments.private_asset_id, arguments.download_sha256)
+        return verify(arguments.firefox_apk, browser, arguments.private_asset_id, arguments.download_sha256,
+                      arguments.download_name)
     except (VerificationError, OSError) as error:
         print(f"BROWSER QA | Unverified. {error}", flush=True)
         return 1

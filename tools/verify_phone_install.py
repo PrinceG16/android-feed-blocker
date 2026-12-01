@@ -25,8 +25,8 @@ INSTALLERS = {
 DOWNLOADS = "content://com.android.providers.downloads.documents/root/downloads"
 RULE = "Instagram, Home feed"
 RESTRICTED = ("Restricted setting", "Restricted settings")
-LOWER_FILE = "Stillpoint-QA-0.9.0.apk"
-FINAL_FILE = "Stillpoint-1.0.0.apk"
+LOWER_FILE = "Stillpoint-QA-previous.apk"
+FINAL_FILE = "Stillpoint-QA-update.apk"
 
 
 class VerificationError(RuntimeError):
@@ -406,9 +406,11 @@ def cycle_accessibility(phone: Phone) -> None:
     wait_service_state(phone, expected=True)
 
 
-def verify(lower: Path, final: Path) -> None:
+def verify(lower: Path, final: Path, previous_code: int, release_code: int) -> None:
     if not lower.is_file() or not final.is_file():
         raise VerificationError("Two existing APK files are required")
+    if not 0 < previous_code < release_code:
+        raise VerificationError("The release version code must exceed the installed version code")
     phone = Phone()
     print(f"DEVICE | Android {phone.shell('getprop', 'ro.build.version.release').strip()} | "
           f"API {phone.shell('getprop', 'ro.build.version.sdk').strip()}", flush=True)
@@ -432,8 +434,8 @@ def verify(lower: Path, final: Path) -> None:
             phone.command("push", str(source), remote, timeout=60)
         print("DOWNLOAD | Unverified. ADB staged both APKs in Android Downloads", flush=True)
 
-        source_permission = install(phone, LOWER_FILE, 1)
-        print(f"INSTALLER | Pass. Files opened Android Package Installer and installed code 1. "
+        source_permission = install(phone, LOWER_FILE, previous_code)
+        print(f"INSTALLER | Pass. Files opened Android Package Installer and installed code {previous_code}. "
               f"Unknown-source switch used={source_permission}", flush=True)
         launch_path = launch(phone)
         phone.wait_label(("Accessibility off",), {PACKAGE})
@@ -463,16 +465,18 @@ def verify(lower: Path, final: Path) -> None:
                 accessibility_error = error
 
         try:
-            install(phone, FINAL_FILE, 2)
-            print("UPDATE INSTALLER | Pass. Android Package Installer applied version code 2 over code 1", flush=True)
+            install(phone, FINAL_FILE, release_code)
+            print(f"UPDATE INSTALLER | Pass. Android Package Installer applied version code "
+                  f"{release_code} over code {previous_code}", flush=True)
             launch_path = launch(phone)
-            print(f"UPDATED LAUNCH | Pass. Stillpoint code 2 opened via {launch_path}", flush=True)
+            print(f"UPDATED LAUNCH | Pass. Stillpoint code {release_code} opened via {launch_path}", flush=True)
             if rule_switch(phone).get("checked") != "false":
                 raise VerificationError("The update did not preserve the Instagram Home feed preference")
         except VerificationError as error:
             print(f"UPDATE | Failed. {error}", flush=True)
             raise
-        print("UPDATE | Pass. Android Package Installer updated code 1 to 2 and retained the rule set to off", flush=True)
+        print(f"UPDATE | Pass. Android Package Installer updated code {previous_code} to {release_code} "
+              "and retained the rule set to off", flush=True)
         if accessibility_error is not None:
             raise accessibility_error
     finally:
@@ -486,9 +490,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("lower_apk", type=Path)
     parser.add_argument("final_apk", type=Path)
+    parser.add_argument("--previous-code", type=int, default=1)
+    parser.add_argument("--release-code", type=int, default=2)
     args = parser.parse_args()
     try:
-        verify(args.lower_apk.resolve(), args.final_apk.resolve())
+        verify(args.lower_apk.resolve(), args.final_apk.resolve(), args.previous_code, args.release_code)
     except VerificationError as error:
         print(f"FAIL | {error}", file=sys.stderr)
         return 1

@@ -135,15 +135,33 @@ class FocusAccessibilityService : AccessibilityService() {
             return
         }
 
-        clearSince?.let { if (SystemClock.elapsedRealtime() - it >= EXIT_REARM_MILLIS) exitedRule = null }
-        clearSince = null
         val homeFeed = rule == BlockRule.INSTAGRAM_HOME
-        val region = if (homeFeed) observed.feedBounds ?: observed.bounds else observed.bounds
+        val discoverFeed = rule == BlockRule.SNAPCHAT_DISCOVER && !engine.isSnapchatDiscoverPlayback(observed.snapshot)
+        val regions = when {
+            homeFeed -> listOf(observed.feedBounds ?: observed.bounds)
+            discoverFeed -> observed.snapchatDiscoverFeedBounds
+            else -> listOf(observed.bounds)
+        }
+        if (regions.isEmpty()) {
+            rememberAllowedScreen()
+            removeBlock()
+            return
+        }
+
+        val automaticExit = !homeFeed && !discoverFeed
+        if (automaticExit) {
+            clearSince?.let { if (SystemClock.elapsedRealtime() - it >= EXIT_REARM_MILLIS) exitedRule = null }
+            clearSince = null
+        } else {
+            // A masked feed is a stable return destination for the playback exit guard.
+            rememberAllowedScreen()
+        }
+
         val next = ActiveBlock(rule, sourcePackage, windowId, observed.messagesControlId)
         activeBlock = next
-        overlay.show(rule, region, messagesAvailable = homeFeed && next.messagesControlId != null)
-
-        if (!homeFeed) maybeExit(rule)
+        val messagesAvailable = homeFeed && next.messagesControlId != null
+        overlay.show(rule, regions.first(), messagesAvailable, regions.drop(1))
+        if (automaticExit) maybeExit(rule)
     }
 
     private fun maybeExit(rule: BlockRule) {
