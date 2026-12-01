@@ -153,6 +153,15 @@ jobs:
             avd_config="$ANDROID_AVD_HOME/stillpoint-ci.avd/config.ini"
             sed -i '/^disk\.dataPartition\.size=/d' "$avd_config"
             printf 'disk.dataPartition.size=4G\n' >> "$avd_config"
+            # Deallocate zero-filled blocks before the emulator's userdata check.
+            # The SDK image bytes stay identical.
+            play_image_dir="$ANDROID_HOME/system-images/android-34/google_apis_playstore/x86_64"
+            for disk_image in "$play_image_dir/system.img" "$play_image_dir/vendor.img"; do
+              if [[ -f "$disk_image" ]]; then
+                fallocate --dig-holes "$disk_image" || true
+              fi
+            done
+            df -Pm "$ANDROID_AVD_HOME"
 
             # The emulator reads its default adbkey before it boots the guest.
             adb_key="$ANDROID_EMULATOR_HOME/adbkey"
