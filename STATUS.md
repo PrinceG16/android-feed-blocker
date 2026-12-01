@@ -1,14 +1,15 @@
 # Stillpoint status
 
-## 1 December 2026 at 23:48 GMT
+## 1 December 2026 at 23:51 GMT
 
 The project is owned by PrinceG16 in a verified private GitHub repository. Stillpoint supports Android 8.0 and later. The package is `com.princeg16.feedblocker`. [Private repository](https://github.com/PrinceG16/android-feed-blocker)
 
 ### Version 1.1.1 compatibility update
 
-At 19:57 GMT the user had provided evidence of missed public Discover playback on Snapchat 14.33.2.0 and missed playback in Facebook’s Reels tab. The matching Snapchat APK was inspected against a signing certificate published by Snapchat. Its Android Valdi module exposes raw Story card IDs. The public Story screenshot supplied the newer **Add** and **View Profile** pair, and the Facebook screenshot supplied the selected Reels tab and full-size player layout. The offline build passed 17 unit tests. Both lint variants reported zero errors and one backup compatibility warning. Version 1.1.1 (code 4) is signed with the 1.1.0 certificate. Its SHA-256 is `95d90995166ce0aa5d82613926c03bb7926edffc16241b40724f4e5fae42efba`. Next action is to collect the hosted integration and exact signed upgrade results, verify the draft attachment, and publish the private update. [Integration](https://github.com/PrinceG16/android-feed-blocker/actions/runs/46771919740) · [Signed upgrade](https://github.com/PrinceG16/android-feed-blocker/actions/runs/46772540965) · [Private attachment](https://github.com/PrinceG16/android-feed-blocker/actions/runs/46772540618)
-
-The first Android suite passed 21 of 23 tests, including all Facebook cases and the Snapchat public player. The two virtual card tests showed that a heading extending below the first card’s top edge could be missed. The next build accounts for that overlap while retaining the Friends boundary. The first signed draft is superseded. [First suite](https://github.com/PrinceG16/android-feed-blocker/actions/runs/46771919740)
+- **Reported routes** The user showed missed public Discover playback on Snapchat 14.33.2.0 and missed playback in Facebook’s Reels tab. The matching Snapchat APK was inspected against a certificate published by Snapchat. Its Android Valdi module exposes raw Story card IDs. The public Story screenshot supplied the newer **Add** and **View Profile** pair, and the Facebook screenshot supplied the selected Reels tab and full-size player layout.
+- **Build and tests** 17 JVM tests passed. The first Android suite passed 21 of 23 cases, including the Facebook cases and the Snapchat player. The two remaining tests exposed an overlap between a heading and the top of the first card. The updated check keeps the nearest Friends or Discover heading when it slightly overlaps the card. [First suite](https://github.com/PrinceG16/android-feed-blocker/actions/runs/46771919740) · [Corrected suite](https://github.com/PrinceG16/android-feed-blocker/actions/runs/46773141138)
+- **APK** The corrected version 1.1.1 (code 4) is signed with the 1.1.0 certificate. APK signature schemes v2 and v3 verified. SHA-256 `c8c2bbfeb0c762216a763c4b4d060ea02871d064682b18b027a76db5be793f10`. The draft now points to the corrected source commit. [Private attachment](https://github.com/PrinceG16/android-feed-blocker/actions/runs/46773549002)
+- **Next action** Collect the corrected Android suite and the exact signed update result, then compare the attached APK byte for byte before publishing the private release. [Corrected suite](https://github.com/PrinceG16/android-feed-blocker/actions/runs/46773141138) · [Signed update](https://github.com/PrinceG16/android-feed-blocker/actions/runs/46773548824)
 
 ### Version 1.1.0
 
