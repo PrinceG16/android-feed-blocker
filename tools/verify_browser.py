@@ -211,7 +211,10 @@ def tiktok_host(name: str) -> bool:
 def report_host_diagnostic(phone: Phone, browser: Browser) -> None:
     nodes = phone.nodes()
     known_errors = ("Address Not Found", "Secure Connection Failed", "Unable to connect", "The connection was reset")
-    error_page = phone.find(nodes, known_errors, {browser.package}) is not None
+    error_page = phone.find(nodes, known_errors, {browser.package}) is not None or any(
+        node.get("package") == browser.package and re.fullmatch(r"(?:NET::)?ERR_[A-Z_]+", node.get("text", "").strip())
+        for node in nodes
+    )
     structure = []
     for node in nodes:
         if node.get("package") != browser.package:
@@ -229,8 +232,16 @@ def report_host_diagnostic(phone: Phone, browser: Browser) -> None:
                          f"TikTokText={'tiktok.com' in text.casefold()},"
                          f"TikTokDescription={'tiktok.com' in description.casefold()}")
     known_address = any(node.get("resource-id") == browser.address_id for node in nodes)
+    address_host = host(nodes, browser)
+    address_state = (
+        "TikTok" if tiktok_host(address_host) else
+        "control" if address_host == "127.0.0.1" else
+        "other" if address_host else "missing"
+    )
+    control_visible = phone.find(nodes, (ARTICLE,), {browser.package}) is not None
     print(f"{browser.name.upper()} STRUCTURE | {', '.join(sorted(set(structure))) or 'no candidate toolbar nodes'}; "
-          f"supported address ID present={known_address}; browser error page={error_page}.", flush=True)
+          f"supported address ID present={known_address}; address state={address_state}; "
+          f"control article visible={control_visible}; browser error page={error_page}.", flush=True)
 
 
 def click_tiktok(phone: Phone, page: TestPage, link) -> None:
@@ -254,28 +265,41 @@ def enable_service(phone: Phone, enabled_services: str) -> None:
         time.sleep(0.4)
 
 
-def test_tiktok_block(phone: Phone, browser: Browser, page: TestPage, link) -> None:
+def wait_tiktok_block(phone: Phone, browser: Browser, context: str, description: str) -> None:
+    observed_tiktok = False
 
-    click_tiktok(phone, page, link)
-    time.sleep(2)
     def block_observed(nodes):
+        nonlocal observed_tiktok
+        address_host = host(nodes, browser)
+        observed_tiktok = observed_tiktok or tiktok_host(address_host)
         if phone.find(nodes, (BLOCK,), {PACKAGE}) is not None:
             return "block overlay"
-        if phone.find(nodes, (ARTICLE,), {browser.package}) is not None and host(nodes, browser) == "127.0.0.1":
+        if address_host == "127.0.0.1" and phone.find(nodes, (ARTICLE,), {browser.package}) is not None:
             return "automatic return to the control article"
         return None
 
-    blocked = phone.wait_ui(block_observed, "a Stillpoint block or a return from TikTok", seconds=16)
-    print(f"TIKTOK BLOCK | Pass. Actual public link triggered {blocked} with Stillpoint enabled.", flush=True)
+    try:
+        blocked = phone.wait_ui(block_observed, "a Stillpoint block or a return from TikTok", seconds=16)
+    except VerificationError as error:
+        raise VerificationError(f"{error}; active TikTok hostname seen during the observation: {observed_tiktok}") from None
+    print(f"{context} | Pass. {description} triggered {blocked} with Stillpoint enabled.", flush=True)
     if blocked == "block overlay":
-        go_back = phone.wait_label(("Go back",), {PACKAGE})
-        phone.tap(go_back)
+        def overlay_or_article(nodes):
+            back = phone.find(nodes, ("Go back",), {PACKAGE})
+            if back is not None:
+                return back
+            return phone.find(nodes, (ARTICLE,), {browser.package})
+
+        destination = phone.wait_ui(overlay_or_article, "the Go back action or the control article")
+        if destination.get("package") == PACKAGE:
+            phone.tap(destination)
     phone.wait_label((ARTICLE,), {browser.package})
 
 
 def test_routes(phone: Phone, browser: Browser, page: TestPage, enabled_services: str) -> bool:
     wait_browser_article(phone, browser, page)
     failed = False
+    control_reached = False
     try:
         click_tiktok(phone, page, phone.wait_label((TIKTOK_LINK,), {browser.package}))
         reached = wait_host(phone, browser, tiktok_host, "the actual TikTok hostname with Stillpoint disabled")
@@ -284,14 +308,25 @@ def test_routes(phone: Phone, browser: Browser, page: TestPage, enabled_services
         print(f"TIKTOK CONTROL | Unverified. {error}", flush=True)
         report_host_diagnostic(phone, browser)
     else:
+        control_reached = True
         print(f"TIKTOK CONTROL | Pass. {browser.name} exposed {reached} with Stillpoint disabled; playback was not measured.", flush=True)
+
+    enable_service(phone, enabled_services)
+    if control_reached:
+        try:
+            wait_tiktok_block(phone, browser, "TIKTOK WARM BLOCK", "Enabling Stillpoint on the open TikTok page")
+        except VerificationError as error:
+            failed = True
+            print(f"TIKTOK WARM BLOCK | Unverified. {error}", flush=True)
+            report_host_diagnostic(phone, browser)
 
     wait_browser_article(phone, browser, page)
     link = phone.wait_label((TIKTOK_LINK,), {browser.package})
-    enable_service(phone, enabled_services)
-    if not failed:
+    if control_reached:
         try:
-            test_tiktok_block(phone, browser, page, link)
+            click_tiktok(phone, page, link)
+            time.sleep(2)
+            wait_tiktok_block(phone, browser, "TIKTOK BLOCK", "The actual public link")
         except VerificationError as error:
             failed = True
             print(f"TIKTOK BLOCK | Unverified. {error}", flush=True)
