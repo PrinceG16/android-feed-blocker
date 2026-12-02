@@ -4,17 +4,17 @@ Stillpoint is a native Kotlin Android app that blocks distracting surfaces insid
 
 ## Install on your phone
 
-**Version 1.1.1 · build 4 · Android 8.0 or later**
+**Version 1.1.2 · build 5 · Android 8.0 or later**
 
-The private release contains one signed APK. [Download Stillpoint 1.1.1](https://github.com/PrinceG16/android-feed-blocker/releases/download/v1.1.1/stillpoint-1.1.1.apk) · [Private release](https://github.com/PrinceG16/android-feed-blocker/releases/tag/v1.1.1)
+The private release contains one signed APK. [Download Stillpoint 1.1.2](https://github.com/PrinceG16/android-feed-blocker/releases/download/v1.1.2/stillpoint-1.1.2.apk) · [Private release](https://github.com/PrinceG16/android-feed-blocker/releases/tag/v1.1.2)
 
-1. On your phone, sign in to the GitHub account that has access and download `stillpoint-1.1.1.apk`. If you separately download a test build as a ZIP from GitHub Actions, extract it in Files and open the APK inside. The Actions debug build uses a different signing key.
+1. On your phone, sign in to the GitHub account that has access and download `stillpoint-1.1.2.apk`. If you separately download a test build as a ZIP from GitHub Actions, extract it in Files and open the APK inside. The Actions debug build uses a different signing key.
 2. When the installer asks, open **Settings** and turn on **Allow from this source** for the browser or file manager that opened the APK. Return to the package installer and tap **Install**, then **Open**. Android's setting is also available under **Apps → Special app access → Install unknown apps**. [Google's installation help](https://support.google.com/pixelphone/answer/7391672)
 3. Tap **Set up Accessibility** in Stillpoint and read the access explanation, then tap **Open Android settings**. Find **Stillpoint** under installed or downloaded services, turn it on, and confirm the Android prompt.
 4. If the Accessibility switch is unavailable and Android reports a restricted setting, go to **Settings → Apps → Stillpoint → App info**. Open the three-dot menu, tap **Allow restricted settings** if offered, and confirm the device prompt. Return to Accessibility Settings and enable Stillpoint. The precise menu names vary by phone. [Google's restricted settings help](https://support.google.com/android/answer/12623953)
 5. Return to Stillpoint. Check that the service is connected and enable **Block distractions** if it is paused. Review the individual rules to choose what to block.
 
-If Stillpoint is already installed, open the new APK and tap **Update**. Keep the current installation in place so Android can preserve your preferences. Future in-place updates require the original signing key. [APK checksum and signing details](VERIFICATION.md#version-111-compatibility-update)
+If Stillpoint is already installed, open the new APK and tap **Update**. Keep the current installation in place so Android can preserve your preferences. Future in-place updates require the original signing key. Version 1.1.2 uses the same signing certificate as 1.1.1. Its APK SHA-256 is `eeabbbb5b0cb4fb6a646f6b9c9d5f7500a0dcafd536219b81664146cbe94386e`. [Verification report](VERIFICATION.md#version-112-local-build)
 
 ### Android developer verification
 
@@ -38,7 +38,7 @@ The selective rules depend on accessibility signals exposed by each app. Stillpo
 
 On Instagram Home, Stillpoint covers the feed region while keeping native navigation available when the app exposes its bounds. In a confirmed short-form player, Stillpoint attempts Back once. If playback is still present, the block screen offers a way back or out of the app.
 
-Snapchat's **Stories tab and playback** switch sits below **Spotlight playback**. It covers the screen when Stillpoint recognizes the selected Stories tab or a supported Story card, and attempts to leave recognized Story playback. This includes friends' Stories. Snapchat may expose different accessibility signals on different devices or versions.
+Snapchat's **Stories tab and playback** switch sits below **Spotlight playback**. It covers the screen when Stillpoint recognizes the selected Stories tab or a supported Story card, and attempts to leave recognized Story playback. This includes friends' Stories. The switch retains the previous Discover setting. Snapchat may expose different accessibility signals on different devices or versions, and this update's behavior in live Snapchat remains unverified.
 
 The web rule recognizes eligible address controls in Chrome, Chrome Beta, Chrome Dev, Chrome Canary, and Brave. It also recognizes Firefox layouts that expose the legacy, committed-address field. Firefox 161.0's newer toolbar did not provide a reliable active hostname in the test. Pages remain usable when the browser hides the address or exposes an unsupported toolbar. [Browser verification](VERIFICATION.md#blocking-behaviour)
 
