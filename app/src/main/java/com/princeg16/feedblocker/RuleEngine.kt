@@ -31,8 +31,7 @@ internal data class ScreenSnapshot(
     val facebookReelsTabSelected: Boolean = false,
     val facebookReelsToolbarAndActionsVisible: Boolean = false,
     val facebookReelsPagerAndActionVisible: Boolean = false,
-    val snapchatPublicStoryControlsVisible: Boolean = false,
-    val snapchatDiscoverFeedRegionVisible: Boolean = false,
+    val snapchatStoriesTabSelected: Boolean = false,
 )
 
 internal class RuleEngine {
@@ -55,7 +54,8 @@ internal class RuleEngine {
         YOUTUBE -> BlockRule.YOUTUBE_SHORTS.takeIf { screen.matches(youtubeShorts) }
         SNAPCHAT -> when {
             screen.matches(snapchatSpotlight) -> BlockRule.SNAPCHAT_SPOTLIGHT
-            isSnapchatDiscoverPlayback(screen) || isSnapchatDiscoverFeed(screen) ->
+            isSnapchatDiscoverPlayback(screen) || screen.snapchatStoriesTabSelected ||
+                screen.visibleResourceIds.any(snapchatDiscoverCardIds::contains) ->
                 BlockRule.SNAPCHAT_DISCOVER
             else -> null
         }
@@ -76,8 +76,7 @@ internal class RuleEngine {
     fun browserAddressBarIds(packageName: String): Set<String> = addressBars[packageName].orEmpty()
 
     fun isSnapchatDiscoverPlayback(screen: ScreenSnapshot): Boolean =
-        screen.packageName == SNAPCHAT && screen.has(SNAPCHAT_STORY_VIEWER) &&
-            screen.snapchatPublicStoryControlsVisible
+        screen.packageName == SNAPCHAT && screen.has(SNAPCHAT_STORY_VIEWER)
 
     fun browserHost(packageName: String, addressText: String): String? {
         if (packageName !in addressBars) return null
@@ -114,10 +113,6 @@ internal class RuleEngine {
             (feedRow && homeHeader)
     }
 
-    private fun isSnapchatDiscoverFeed(screen: ScreenSnapshot): Boolean =
-        !screen.has(SNAPCHAT_STORY_VIEWER) && screen.snapchatDiscoverFeedRegionVisible &&
-            screen.visibleResourceIds.any(snapchatDiscoverCardIds::contains)
-
     private fun isTikTokHost(host: String?): Boolean {
         val normalized = host?.let(::normalizeHost) ?: return false
         return normalized == "tiktok.com" || normalized.endsWith(".tiktok.com")
@@ -140,9 +135,6 @@ internal class RuleEngine {
         private const val YOUTUBE = "com.google.android.youtube"
         private const val SNAPCHAT = "com.snapchat.android"
         const val SNAPCHAT_STORY_VIEWER = "opera_viewer"
-        const val SNAPCHAT_PUBLISHER_FOOTER = "Tap to view the full Story"
-        const val SNAPCHAT_PUBLIC_PROFILE = "View Profile"
-        val snapchatPublicAddLabels = setOf("Add", "+ Add")
         private val schemePrefix = Regex("^[A-Za-z][A-Za-z0-9+.-]*://")
 
         private val tiktokPackages = setOf(
@@ -242,8 +234,6 @@ internal class RuleEngine {
             "content_discover/small_story_card",
             "content_discover/promoted_story_card",
         )
-        val snapchatDiscoverFeedHeadings = setOf("Discover", "For You")
-        val snapchatOtherStoriesHeadings = setOf("Friends", "Following", "Subscriptions")
 
         private val selectorIds = mapOf(
             INSTAGRAM to resourceIds(

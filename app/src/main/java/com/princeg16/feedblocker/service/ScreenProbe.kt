@@ -11,7 +11,6 @@ internal data class ObservedScreen(
     val bounds: Rect,
     val feedBounds: Rect? = null,
     val messagesControlId: String? = null,
-    val snapchatDiscoverFeedBounds: List<Rect> = emptyList(),
 )
 
 internal class ScreenProbe(private val engine: RuleEngine) {
@@ -38,8 +37,7 @@ internal class ScreenProbe(private val engine: RuleEngine) {
         val visible = mutableSetOf<String>()
         val selected = mutableSetOf<String>()
         val feed = mutableMapOf<String, Rect>()
-        val snapchatDiscoverFeed = mutableListOf<Rect>()
-        var snapchatStoryViewerId: String? = null
+        var snapchatStoriesTabSelected = false
         var navigationBar: Rect? = null
         var stories: Rect? = null
         var messages: Pair<String, Rect>? = null
@@ -73,18 +71,18 @@ internal class ScreenProbe(private val engine: RuleEngine) {
                     facebookReelPagerVisible = hasFacebookPlayerPager(node, bounds, sourcePackage)
                 }
             }
-            if (targetPackage == SNAPCHAT && selector != null) {
-                when (selector) {
-                    "$SNAPCHAT:id/${RuleEngine.SNAPCHAT_STORY_VIEWER}" -> snapchatStoryViewerId = originalId
-                    in RuleEngine.snapchatDiscoverCardIds -> {
-                        val box = node.screenBounds()
-                        if (snapchatDiscoverFeed.size < MAX_DISCOVER_CARDS && box.intersect(bounds) &&
-                            hasDiscoverSectionHeading(node, box, bounds.height())
-                        ) {
-                            snapchatDiscoverFeed.add(box)
-                        }
-                    }
-                }
+            if (targetPackage == SNAPCHAT && !snapchatStoriesTabSelected) {
+                val labels = listOf(node.contentDescription, node.text)
+                val box = node.screenBounds()
+                snapchatStoriesTabSelected = node.isEnabled && !node.isEditable &&
+                    (node.isSelected || (node.isCheckable && node.isChecked)) &&
+                    labels.any { label ->
+                        val value = label?.toString()?.trim()
+                        value.equals("Stories", ignoreCase = true) ||
+                            value?.startsWith("Stories,", ignoreCase = true) == true
+                    } &&
+                    box.centerY() >= bounds.top + bounds.height() * 0.8 &&
+                    box.height() <= bounds.height() * 0.2 && box.width() <= bounds.width() * 0.5
             }
             if (targetPackage == INSTAGRAM && selector != null) {
                 val name = selector.removePrefix("$INSTAGRAM:id/")
@@ -113,9 +111,6 @@ internal class ScreenProbe(private val engine: RuleEngine) {
             facebookPlaybackControls(root, sourcePackage, bounds, facebookVideoSurfaceVisible)
         } else null
 
-        val publicStoryControls = snapchatStoryViewerId?.let {
-            snapchatPublicStoryControlsVisible(root, sourcePackage, it)
-        } ?: false
         val feedBounds = RuleEngine.instagramFeedSurfaces.firstNotNullOfOrNull { name ->
             feed[name]?.takeUnless { it.isEmpty }
         }?.let { Rect(it) } ?: Rect(bounds)
@@ -141,14 +136,11 @@ internal class ScreenProbe(private val engine: RuleEngine) {
                 facebookReelsToolbarAndActionsVisible = facebookControls?.toolbarAndStackVisible == true,
                 facebookReelsPagerAndActionVisible =
                     facebookReelPagerVisible && facebookControls?.labelledActions?.let { it != 0 } == true,
-                snapchatPublicStoryControlsVisible = publicStoryControls,
-                snapchatDiscoverFeedRegionVisible = snapchatDiscoverFeed.isNotEmpty(),
+                snapchatStoriesTabSelected = snapchatStoriesTabSelected,
             ),
             bounds = bounds,
             feedBounds = trimmedFeed,
             messagesControlId = messages?.first,
-            snapchatDiscoverFeedBounds = snapchatDiscoverFeed.distinct()
-                .sortedWith(compareBy(Rect::top, Rect::left)),
         )
     }
 
@@ -258,152 +250,6 @@ internal class ScreenProbe(private val engine: RuleEngine) {
         val toolbarAndStackVisible: Boolean,
     )
 
-    private fun hasDiscoverSectionHeading(
-        card: AccessibilityNodeInfo,
-        cardBounds: Rect,
-        viewportHeight: Int,
-    ): Boolean {
-        val packageName = card.packageName?.toString() ?: return false
-        var branch = card
-        try {
-            repeat(3) {
-                val parent = branch.parent ?: return false
-                try {
-                    var nearest: StorySectionHeading? = null
-                    for (index in 0 until minOf(parent.childCount, MAX_SECTION_CHILDREN)) {
-                        val sibling = parent.getChild(index) ?: continue
-                        try {
-                            if (sibling != branch) {
-                                val heading = storySectionHeading(sibling, cardBounds, viewportHeight, packageName)
-                                nearest = nearestSectionHeading(nearest, heading)
-                            }
-                        } finally {
-                            sibling.recycle()
-                        }
-                    }
-                    if (nearest != null) return nearest.discover
-                } finally {
-                    if (branch !== card) branch.recycle()
-                    branch = parent
-                }
-            }
-            return false
-        } finally {
-            if (branch !== card) branch.recycle()
-        }
-    }
-
-    private fun storySectionHeading(
-        node: AccessibilityNodeInfo,
-        card: Rect,
-        viewportHeight: Int,
-        packageName: String,
-        depth: Int = 0,
-    ): StorySectionHeading? {
-        if (!node.isVisibleToUser || node.packageName?.toString() != packageName) return null
-        val selector = node.viewIdResourceName?.let { TargetMapping.selector(it, SNAPCHAT) }
-        if (selector in RuleEngine.snapchatDiscoverCardIds) return null
-        val bounds = node.screenBounds()
-        val gap = card.top - bounds.bottom
-        if (bounds.isEmpty || bounds.top >= card.top || gap > viewportHeight / 2) return null
-        val titleNode = (node.className?.toString() == "android.widget.TextView" && !node.isClickable) ||
-            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && node.isHeading)
-        // A heading row can extend a little below the start of its first card.
-        // Use its center so it still separates sections while the cards scroll.
-        if (titleNode && bounds.centerY() < card.top && bounds.height() <= viewportHeight / 6) {
-            val text = node.text?.toString()?.trim()
-            val description = node.contentDescription?.toString()?.trim()
-            if (text in RuleEngine.snapchatOtherStoriesHeadings || description in RuleEngine.snapchatOtherStoriesHeadings) {
-                return StorySectionHeading(bounds.bottom, discover = false)
-            }
-            if (text in RuleEngine.snapchatDiscoverFeedHeadings || description in RuleEngine.snapchatDiscoverFeedHeadings) {
-                return StorySectionHeading(bounds.bottom, discover = true)
-            }
-        }
-
-        if (depth == 2) return null
-        var nearest: StorySectionHeading? = null
-        for (index in 0 until minOf(node.childCount, 8)) {
-            val child = node.getChild(index) ?: continue
-            try {
-                val heading = storySectionHeading(child, card, viewportHeight, packageName, depth + 1)
-                nearest = nearestSectionHeading(nearest, heading)
-            } finally {
-                child.recycle()
-            }
-        }
-        return nearest
-    }
-
-    private fun nearestSectionHeading(first: StorySectionHeading?, second: StorySectionHeading?): StorySectionHeading? {
-        if (first == null) return second
-        if (second == null || first.bottom > second.bottom) return first
-        if (first.bottom == second.bottom && !first.discover) return first
-        return second
-    }
-
-    private data class StorySectionHeading(val bottom: Int, val discover: Boolean)
-
-    private fun snapchatPublicStoryControlsVisible(
-        root: AccessibilityNodeInfo,
-        sourcePackage: String,
-        storyViewerId: String,
-    ): Boolean {
-        val viewers = root.findAccessibilityNodeInfosByViewId(storyViewerId)
-        return try {
-            viewers.any { viewer ->
-                val viewerBounds = viewer.screenBounds()
-                if (!viewer.isVisibleToUser || viewerBounds.isEmpty) return@any false
-
-                val addArea = Rect(viewerBounds).apply {
-                    left = centerX()
-                    bottom = top + height() / 4
-                }
-                val profileArea = Rect(viewerBounds).apply { top = bottom - height() / 4 }
-                val legacyFooterArea = Rect(viewerBounds).apply { top = centerY() }
-                var publisherFooter = false
-                var add = false
-                var viewProfile = false
-                walkWindow(viewer, sourcePackage) { node ->
-                    if (!add && hasStoryAction(node, addArea, requireButton = true)) {
-                        add = node.text?.toString()?.trim() in RuleEngine.snapchatPublicAddLabels ||
-                            node.contentDescription?.toString()?.trim() in RuleEngine.snapchatPublicAddLabels
-                    }
-                    if ((!publisherFooter || !viewProfile) && hasStoryAction(node, legacyFooterArea)) {
-                        val text = node.text?.toString()?.trim()
-                        val description = node.contentDescription?.toString()?.trim()
-                        publisherFooter = publisherFooter || text == RuleEngine.SNAPCHAT_PUBLISHER_FOOTER ||
-                            description == RuleEngine.SNAPCHAT_PUBLISHER_FOOTER
-                        val profileLabel = text == RuleEngine.SNAPCHAT_PUBLIC_PROFILE ||
-                            description == RuleEngine.SNAPCHAT_PUBLIC_PROFILE
-                        if (!viewProfile && profileLabel) {
-                            viewProfile = hasStoryAction(node, profileArea, requireButton = true)
-                        }
-                    }
-                }
-                publisherFooter || (add && viewProfile)
-            }
-        } finally {
-            viewers.forEach(AccessibilityNodeInfo::recycle)
-        }
-    }
-
-    private fun hasStoryAction(node: AccessibilityNodeInfo, area: Rect, requireButton: Boolean = false): Boolean {
-        if (!node.isEnabled || !area.contains(node.screenBounds())) return false
-        val button = node.className?.toString() == "android.widget.Button"
-        if (node.isClickable || ((!requireButton || button) && node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK })) {
-            return true
-        }
-        if (node.className?.toString() != "android.widget.TextView") return false
-
-        val parent = node.parent ?: return false
-        return try {
-            parent.isEnabled && parent.isClickable && area.contains(parent.screenBounds())
-        } finally {
-            parent.recycle()
-        }
-    }
-
     private inline fun walkWindow(
         root: AccessibilityNodeInfo,
         sourcePackage: String,
@@ -441,8 +287,6 @@ internal class ScreenProbe(private val engine: RuleEngine) {
         const val INSTAGRAM = "com.instagram.android"
         const val FACEBOOK = "com.facebook.katana"
         const val SNAPCHAT = "com.snapchat.android"
-        const val MAX_DISCOVER_CARDS = 12
-        const val MAX_SECTION_CHILDREN = 24
 
         val bottomBarSelectors = setOf("tab_bar", "bottom_nav_container", "feed_tab")
         val storyTraySelectors = setOf("stories_tray", "reel_tray", "reel_tray_container")

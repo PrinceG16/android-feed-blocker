@@ -139,7 +139,7 @@ class FocusAccessibilityService : AccessibilityService() {
         val discoverFeed = rule == BlockRule.SNAPCHAT_DISCOVER && !engine.isSnapchatDiscoverPlayback(observed.snapshot)
         val regions = when {
             homeFeed -> listOf(observed.feedBounds ?: observed.bounds)
-            discoverFeed -> observed.snapchatDiscoverFeedBounds
+            discoverFeed -> listOf(observed.bounds)
             else -> listOf(observed.bounds)
         }
         if (regions.isEmpty()) {

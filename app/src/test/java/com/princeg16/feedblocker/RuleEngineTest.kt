@@ -125,48 +125,17 @@ class RuleEngineTest {
     }
 
     @Test
-    fun snapchatStoryAndSpotlightTabAloneStayUsable() {
-        assertNull(engine.detect(snapshot(SNAPCHAT, "opera_viewer", "spotlight_tab")))
-        assertEquals(BlockRule.SNAPCHAT_SPOTLIGHT, engine.detect(snapshot(SNAPCHAT, "spotlight_container")))
-        assertEquals(
-            BlockRule.SNAPCHAT_SPOTLIGHT,
-            engine.detect(snapshot(SNAPCHAT, "spotlight_player_view", "spotlight_favorite_button")),
-        )
-    }
-
-    @Test
-    fun snapchatDiscoverPlaybackRequiresPublisherControlInsideTheStoryViewer() {
+    fun snapchatStoriesAndSpotlightAreDetectedIndependently() {
         val viewer = snapshot(SNAPCHAT, "opera_viewer")
-        assertNull(engine.detect(viewer))
-        assertNull(engine.detect(ScreenSnapshot(SNAPCHAT, snapchatPublicStoryControlsVisible = true)))
-
-        val publisher = viewer.copy(snapchatPublicStoryControlsVisible = true)
-        assertEquals(BlockRule.SNAPCHAT_DISCOVER, engine.detect(publisher))
-        assertTrue(engine.isSnapchatDiscoverPlayback(publisher))
-        assertFalse(engine.isSnapchatDiscoverPlayback(publisher.copy(packageName = UNKNOWN_APP)))
-
-        val spotlight = publisher.copy(visibleResourceIds = publisher.visibleResourceIds + "$SNAPCHAT:id/spotlight_container")
-        assertEquals(BlockRule.SNAPCHAT_SPOTLIGHT, engine.detect(spotlight))
-    }
-
-    @Test
-    fun snapchatDiscoverFeedRequiresAnIdentifiedCardRegionAndYieldsToTheStoryViewer() {
-        val card = snapshot(SNAPCHAT, "df_large_story")
-        assertNull(engine.detect(card))
-        assertNull(engine.detect(ScreenSnapshot(SNAPCHAT, snapchatDiscoverFeedRegionVisible = true)))
-
-        val discover = card.copy(snapchatDiscoverFeedRegionVisible = true)
-        assertEquals(BlockRule.SNAPCHAT_DISCOVER, engine.detect(discover))
-        assertFalse(engine.isSnapchatDiscoverPlayback(discover))
-        val friend = discover.copy(visibleResourceIds = discover.visibleResourceIds + "$SNAPCHAT:id/opera_viewer")
-        assertNull(engine.detect(friend))
-
-        val valdiIds = setOf("content_discover/small_story_card", "content_discover/large_story_card")
-        val virtualCards = discover.copy(visibleResourceIds = valdiIds)
-        assertTrue(engine.selectorResourceIds(SNAPCHAT).containsAll(valdiIds))
-        assertEquals(BlockRule.SNAPCHAT_DISCOVER, engine.detect(virtualCards))
-        assertNull(engine.detect(virtualCards.copy(packageName = UNKNOWN_APP)))
-        assertNull(engine.detect(virtualCards.copy(visibleResourceIds = setOf("content_discover/unrelated"))))
+        assertEquals(BlockRule.SNAPCHAT_DISCOVER, engine.detect(viewer))
+        assertEquals(BlockRule.SNAPCHAT_DISCOVER, engine.detect(ScreenSnapshot(SNAPCHAT, snapchatStoriesTabSelected = true)))
+        assertEquals(BlockRule.SNAPCHAT_DISCOVER, engine.detect(snapshot(SNAPCHAT, "df_large_story")))
+        val virtualCard = ScreenSnapshot(SNAPCHAT, visibleResourceIds = setOf("content_discover/small_story_card"))
+        assertEquals(BlockRule.SNAPCHAT_DISCOVER, engine.detect(virtualCard))
+        assertNull(engine.detect(virtualCard.copy(packageName = UNKNOWN_APP)))
+        assertNull(engine.detect(snapshot(SNAPCHAT, "spotlight_tab")))
+        assertEquals(BlockRule.SNAPCHAT_SPOTLIGHT, engine.detect(snapshot(SNAPCHAT, "spotlight_container")))
+        assertEquals(BlockRule.SNAPCHAT_SPOTLIGHT, engine.detect(snapshot(SNAPCHAT, "opera_viewer", "spotlight_container")))
     }
 
     @Test

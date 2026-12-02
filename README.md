@@ -29,8 +29,8 @@ Where Android enforces developer verification and the APK is unregistered, Googl
 | Instagram | Home feed and Reel playback | DMs, search, profiles, Stories, and posting |
 | Facebook | Reel playback from the Reels tab or feed on supported layouts | Feed, search, profiles, and regular videos |
 | YouTube | Shorts playback | Regular videos of any orientation, search, subscriptions, and playlists |
-| Snapchat | Spotlight playback | Friends' Stories, chats, Snaps, and the camera |
-| Snapchat | Recognisable public Discover cards and publisher playback | Friends' Stories, chats, Snaps, and the camera |
+| Snapchat | Spotlight playback | Chats, Snaps, and the camera |
+| Snapchat | Stories tab and Story playback, including friends' Stories | Chats, Snaps, and the camera |
 | TikTok and TikTok Lite | Entire app, including when launched by a link | Other apps |
 | TikTok in supported browsers | The `tiktok.com` hostname and its subdomains when the active address is available | Other hosts, search queries, and pages that merely mention TikTok |
 
@@ -38,7 +38,7 @@ The selective rules depend on accessibility signals exposed by each app. Stillpo
 
 On Instagram Home, Stillpoint covers the feed region while keeping native navigation available when the app exposes its bounds. In a confirmed short-form player, Stillpoint attempts Back once. If playback is still present, the block screen offers a way back or out of the app.
 
-Snapchat's **Discover stories** switch sits below **Spotlight playback**. Version 1.1.1 recognises additional cards from Snapchat 14.33.2.0 and the public Story layout with **Add** and **View Profile** actions. It also recognises more dedicated Facebook Reels layouts. The rules leave ambiguous screens usable. [Compatibility verification](VERIFICATION.md#version-111-compatibility-update)
+Snapchat's **Stories tab and playback** switch sits below **Spotlight playback**. It covers the screen when Stillpoint recognizes the selected Stories tab or a supported Story card, and attempts to leave recognized Story playback. This includes friends' Stories. Snapchat may expose different accessibility signals on different devices or versions.
 
 The web rule recognizes eligible address controls in Chrome, Chrome Beta, Chrome Dev, Chrome Canary, and Brave. It also recognizes Firefox layouts that expose the legacy, committed-address field. Firefox 161.0's newer toolbar did not provide a reliable active hostname in the test. Pages remain usable when the browser hides the address or exposes an unsupported toolbar. [Browser verification](VERIFICATION.md#blocking-behaviour)
 

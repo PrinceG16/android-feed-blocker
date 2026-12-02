@@ -45,7 +45,7 @@ Screen information stays on this device. Stillpoint does not store screen conten
     <string name="reels_playback">Reels playback</string>
     <string name="shorts_playback">Shorts playback</string>
     <string name="spotlight_playback">Spotlight playback</string>
-    <string name="discover_stories">Discover stories</string>
+    <string name="discover_stories">Stories tab and playback</string>
     <string name="entire_apps">Entire apps</string>
     <string name="supported_browsers">Supported browsers</string>
     <string name="rule_accessibility_label">%1$s, %2$s</string>

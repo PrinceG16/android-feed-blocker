@@ -2,6 +2,12 @@
 
 Verification for Stillpoint, application ID `com.princeg16.feedblocker`.
 
+## Version 1.1.2 local build
+
+The Snapchat Stories rule covers the full screen when it detects a selected Stories tab or a supported Story card, and attempts to exit the shared Story viewer. The rule also covers friends' Stories and retains the existing Discover switch preference. Detection depends on Snapchat exposing these accessibility signals and has not been verified in a live Snapchat account.
+
+The local release APK built successfully and its signing certificate matches version 1.1.1. All 15 JVM tests passed and the Android test APK compiled. No Android device was connected, so the updated Android fixtures, installation, upgrade, and live Snapchat behavior have not been tested.
+
 ## Version 1.1.1 compatibility update
 
 The user reported two routes that still played with Stillpoint 1.1.0. The user’s Snapchat 14.33.2.0 screenshot showed a public Story with **Add** in the upper-right and **View Profile** at the bottom. The Facebook screenshot showed the dedicated Reels screen, with **Reels** in the toolbar, a selected bottom tab, a large player, and right-side controls. The Facebook version and the phone’s Android version are unknown. The screenshots establish the original failures and visible layouts. The screenshots are excluded from the repository and test artifacts.
