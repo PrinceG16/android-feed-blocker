@@ -1,6 +1,6 @@
 # Stillpoint
 
-Stillpoint is a native Kotlin Android app that blocks distracting surfaces inside other apps. You choose the rules and enable Stillpoint's Accessibility service in Android Settings. The dashboard shows when the service is connected and lets you pause blocking immediately.
+Stillpoint is a native Kotlin Android app that blocks short form content inside other apps. You choose the rules and enable Stillpoint's Accessibility service in Android Settings. The dashboard shows when the service is connected and lets you pause blocking immediately.
 
 ## Install on your phone
 
